@@ -17,7 +17,12 @@
  * Threading: load / register strategies at start-up (or from one thread). Resolution with
  * adc_resolve() into your own adc_resolved is thread-safe; adc_dp()/adc_sp() memoize the last snapshot
  * per strategy and are meant for one UI/game thread.
- * Memory: ADC_MALLOC / ADC_FREE (default malloc/free; e.g. lv_malloc / lv_free on LVGL).
+ * Memory: ADC_MALLOC / ADC_FREE (default malloc/free; e.g. lv_malloc / lv_free on LVGL). Running out of
+ * memory is reported like any other error; nothing is registered then.
+ * Stack: JSON, formulas and their evaluation recurse at most ADC_MAX_DEPTH levels (default 256; a pair of
+ * parentheses counts as two). Lower it on a small stack, e.g. 32 on a microcontroller; a deeper document
+ * is refused with an error.
+ * Numbers are read with a decimal point whatever setlocale() says.
  */
 #ifndef APPDIMENS_CUSTOM_H
 #define APPDIMENS_CUSTOM_H
@@ -33,6 +38,13 @@ extern "C" {
 #endif
 
 #define ADC_FORMAT_VERSION 1
+
+#ifndef ADC_MAX_DEPTH
+#define ADC_MAX_DEPTH 256
+#endif
+#if ADC_MAX_DEPTH < 16 || ADC_MAX_DEPTH > 16384
+#error "ADC_MAX_DEPTH must be between 16 (the presets need it) and 16384"
+#endif
 
 typedef enum adc_device { ADC_PHONE = 0, ADC_TABLET, ADC_DESKTOP, ADC_TV, ADC_WATCH, ADC_CAR, ADC_VR, ADC_DEVICE_COUNT } adc_device;
 typedef enum adc_axis { ADC_AXIS_SW = 0, ADC_AXIS_WIDTH, ADC_AXIS_HEIGHT, ADC_AXIS_MIN, ADC_AXIS_MAX, ADC_AXIS_DIAGONAL, ADC_AXIS_PERIMETER } adc_axis;
@@ -75,12 +87,13 @@ adc_strategy *adc_decode_strategy(const char *json, char *err, size_t err_len);
 const adc_strategy *adc_get(const char *id);            /* registered → built-in → preset */
 const adc_strategy *adc_default(void);                   /* initially the "scaled" built-in */
 void adc_set_default(const adc_strategy *s);              /* NULL restores "scaled" */
-int adc_register(adc_strategy *s);                        /* registry takes ownership */
-void adc_unregister(const char *id);
-void adc_reset(void);                                      /* frees registry + shared formulas */
+int adc_register(adc_strategy *s);                        /* registry takes ownership; 0 if s is NULL or out of memory */
+void adc_unregister(const char *id);                      /* gives the ownership back: adc_free it, unless others extend it */
+void adc_reset(void);                                      /* frees registry, replaced strategies and shared formulas */
 
 /** Text formula, shared per text (bounded cache); NULL + err on syntax error. */
 adc_strategy *adc_formula(const char *text, char *err, size_t err_len);
+/** Code strategies. id NULL picks a name; NULL is returned for a blank id. */
 adc_strategy *adc_custom_factor(const char *id, adc_factor_fn fn, void *user);
 adc_strategy *adc_custom_formula(const char *id, adc_formula_fn fn, void *user);
 void adc_free(adc_strategy *s);                            /* only for unregistered strategies */
@@ -143,6 +156,55 @@ static int adc__ieq(const char *a, const char *b) {
         if (x != y) return 0;
     }
     return *a == *b;
+}
+/* Nothing but white space (the Unicode set of Kotlin's isBlank). */
+static int adc__blank(const char *s) {
+    const unsigned char *u = (const unsigned char *)s;
+    while (*u) {
+        if ((u[0] >= 0x09 && u[0] <= 0x0D) || (u[0] >= 0x1C && u[0] <= 0x20)) u += 1;
+        else if (u[0] == 0xC2 && u[1] == 0xA0) u += 2;                                    /* U+00A0 */
+        else if (u[0] == 0xE1 && u[1] == 0x9A && u[2] == 0x80) u += 3;                    /* U+1680 */
+        else if (u[0] == 0xE2 && u[1] == 0x80 && ((u[2] >= 0x80 && u[2] <= 0x8A) || u[2] == 0xA8 || u[2] == 0xA9 || u[2] == 0xAF)) u += 3; /* U+2000…200A, 2028, 2029, 202F */
+        else if (u[0] == 0xE2 && u[1] == 0x81 && u[2] == 0x9F) u += 3;                    /* U+205F */
+        else if (u[0] == 0xE3 && u[1] == 0x80 && u[2] == 0x80) u += 3;                    /* U+3000 */
+        else return 0;
+    }
+    return 1;
+}
+/* Unsigned decimal number at `s`: digits, one point, optional exponent. Returns the length read, 0 if there is none.
+ * strtod() is not used because it expects the decimal comma once an application calls setlocale() for pt_BR, de_DE, … */
+static size_t adc__number(const char *s, size_t n, double *out) {
+    uint64_t mant = 0;
+    size_t i = 0;
+    int digits = 0, dot = 0, exp10 = 0;
+    for (; i < n; i++) {
+        const char c = s[i];
+        if (c == '.' && !dot) { dot = 1; continue; }
+        if (c < '0' || c > '9') break;
+        digits = 1;
+        if (mant < 1000000000000000000u) { mant = mant * 10 + (uint64_t)(c - '0'); if (dot) exp10--; }
+        else if (!dot) exp10++;
+    }
+    if (!digits) return 0;
+    if (i < n && (s[i] == 'e' || s[i] == 'E')) {
+        size_t j = i + 1;
+        const int neg = j < n && s[j] == '-';
+        int e = 0;
+        if (j < n && (s[j] == '-' || s[j] == '+')) j++;
+        if (j < n && s[j] >= '0' && s[j] <= '9') {
+            for (; j < n && s[j] >= '0' && s[j] <= '9'; j++) if (e < 100000) e = e * 10 + (s[j] - '0');
+            exp10 += neg ? -e : e;
+            i = j;
+        }
+    }
+    double v = (double)mant;
+    if (mant != 0 && exp10 > 0) v *= pow(10.0, exp10);
+    else if (mant != 0 && exp10 < 0) {
+        if (exp10 < -300) { v /= 1e300; exp10 += 300; }
+        v /= pow(10.0, -exp10);
+    }
+    *out = v;
+    return i;
 }
 static void adc__err(char *err, size_t n, const char *msg) { if (err && n) { strncpy(err, msg, n - 1); err[n - 1] = 0; } }
 
@@ -221,10 +283,10 @@ static const char *const adc__fn_names[F_COUNT] = {"min", "max", "clamp", "pow",
 static const int adc__fn_min[F_COUNT] = {1, 1, 3, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 3, 2, 3};
 static const int adc__fn_max[F_COUNT] = {1 << 20, 1 << 20, 3, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 3, 2, 3};
 
-typedef struct adc__node { int kind, op, a, b, c, nargs; double num; int *args; } adc__node;
-typedef struct adc_expr { char *source; adc__node *nodes; int count, cap, root, coef; /* coef: -2 none, -1 const 1 */ } adc_expr;
+typedef struct adc__node { short kind, op, depth, nargs; int a, b, c; union { double num; int *args; } u; } adc__node; /* args: N_CALL only */
+typedef struct adc_expr { adc__node *nodes; int count, cap, root, coef; /* coef: -2 none, -1 const 1 */ } adc_expr;
 
-typedef struct adc__parser { const char *s; size_t i, n; int allowed_end; adc_expr *e; char *err; size_t err_len; int failed; } adc__parser;
+typedef struct adc__parser { const char *s; size_t i, n; int allowed_end, depth; adc_expr *e; char *err; size_t err_len; int failed; } adc__parser;
 
 static int adc__fail(adc__parser *p, const char *msg) {
     if (!p->failed) {
@@ -238,15 +300,31 @@ static int adc__fail(adc__parser *p, const char *msg) {
 static int adc__push(adc__parser *p, int kind) {
     adc_expr *e = p->e;
     if (e->count == e->cap) {
-        int nc = e->cap ? e->cap * 2 : 16;
+        int nc = e->cap ? e->cap * 2 : 8;
         adc__node *nn = (adc__node *)adc__alloc(sizeof(adc__node) * (size_t)nc);
         if (!nn) return adc__fail(p, "out of memory");
         if (e->nodes) { memcpy(nn, e->nodes, sizeof(adc__node) * (size_t)e->count); ADC_FREE(e->nodes); }
         e->nodes = nn; e->cap = nc;
     }
     memset(&e->nodes[e->count], 0, sizeof(adc__node));
-    e->nodes[e->count].kind = kind;
+    e->nodes[e->count].kind = (short)kind;
+    e->nodes[e->count].depth = 1;
     return e->count++;
+}
+/* Makes `n` the parent of `child`. The depth bounds the recursion of adc__eval. */
+static int adc__link(adc__parser *p, int n, int child) {
+    adc__node *x = &p->e->nodes[n];
+    const int d = p->e->nodes[child].depth + 1;
+    if (d > ADC_MAX_DEPTH) return adc__fail(p, "expression is nested too deeply");
+    if (d > x->depth) x->depth = (short)d;
+    return n;
+}
+static int adc__un(adc__parser *p, int kind, int a) {
+    if (a < 0) return -1;
+    const int n = adc__push(p, kind);
+    if (n < 0) return -1;
+    p->e->nodes[n].a = a;
+    return adc__link(p, n, a);
 }
 static void adc__ws(adc__parser *p) { while (p->i < p->n && (p->s[p->i] == ' ' || p->s[p->i] == '\t' || p->s[p->i] == '\n' || p->s[p->i] == '\r')) p->i++; }
 static int adc__peek(adc__parser *p, const char *t) { size_t l = strlen(t); adc__ws(p); return p->i + l <= p->n && strncmp(p->s + p->i, t, l) == 0; }
@@ -255,14 +333,49 @@ static int adc__bin(adc__parser *p, int op, int a, int b) {
     if (a < 0 || b < 0) return -1;
     int n = adc__push(p, N_BIN);
     if (n < 0) return -1;
-    p->e->nodes[n].op = op; p->e->nodes[n].a = a; p->e->nodes[n].b = b;
-    return n;
+    p->e->nodes[n].op = (short)op; p->e->nodes[n].a = a; p->e->nodes[n].b = b;
+    return adc__link(p, n, a) < 0 ? -1 : adc__link(p, n, b);
 }
 static int adc__ternary(adc__parser *p);
 static int adc__unary(adc__parser *p);
 static int adc__isalpha(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
 static int adc__isdigit(char c) { return c >= '0' && c <= '9'; }
 
+/* Arguments of `name(`, up to and including ')'. `start` is where the name begins, for messages. */
+static int adc__call_args(adc__parser *p, const char *name, size_t start) {
+    int *args = NULL, na = 0, cap = 0, f = -1, n = -1;
+    if (!adc__eat(p, ")")) {
+        do {
+            const int a = adc__ternary(p);
+            if (a < 0) goto done;
+            if (na == cap) {
+                int *grown = cap < 16384 ? (int *)adc__alloc(sizeof(int) * (size_t)(cap ? cap * 2 : 4)) : NULL;
+                if (!grown) { adc__fail(p, "out of memory"); goto done; }
+                if (args) { memcpy(grown, args, sizeof(int) * (size_t)na); ADC_FREE(args); }
+                args = grown; cap = cap ? cap * 2 : 4;
+            }
+            args[na++] = a;
+        } while (adc__eat(p, ","));
+        if (!adc__eat(p, ")")) { adc__fail(p, "expected ')'"); goto done; }
+    }
+    for (int k = 0; k < F_COUNT; k++) if (!strcmp(name, adc__fn_names[k])) { f = k; break; }
+    if (f < 0 || na < adc__fn_min[f] || na > adc__fn_max[f]) {
+        char m[96];
+        p->i = start;
+        if (f < 0) snprintf(m, sizeof m, "unknown function '%s'", name);
+        else snprintf(m, sizeof m, "'%s' takes %d%s argument(s), got %d", name, adc__fn_min[f], adc__fn_min[f] == adc__fn_max[f] ? "" : "+", na);
+        adc__fail(p, m);
+        goto done;
+    }
+    n = adc__push(p, N_CALL);
+    if (n < 0) goto done;
+    p->e->nodes[n].op = (short)f; p->e->nodes[n].nargs = (short)na; p->e->nodes[n].u.args = args;
+    for (int k = 0; k < na && n >= 0; k++) n = adc__link(p, n, args[k]);
+    return n; /* the node owns args, also after a failure */
+done:
+    ADC_FREE(args);
+    return -1;
+}
 static int adc__primary(adc__parser *p) {
     adc__ws(p);
     if (p->failed) return -1;
@@ -276,25 +389,12 @@ static int adc__primary(adc__parser *p) {
         return n;
     }
     if (adc__isdigit(c) || c == '.') {
-        size_t start = p->i;
-        while (p->i < p->n && (adc__isdigit(p->s[p->i]) || p->s[p->i] == '.')) p->i++;
-        if (p->i < p->n && (p->s[p->i] == 'e' || p->s[p->i] == 'E')) {
-            size_t save = p->i++;
-            if (p->i < p->n && (p->s[p->i] == '+' || p->s[p->i] == '-')) p->i++;
-            if (p->i < p->n && adc__isdigit(p->s[p->i])) { while (p->i < p->n && adc__isdigit(p->s[p->i])) p->i++; }
-            else p->i = save;
-        }
-        char buf[64];
-        size_t len = p->i - start;
-        if (len >= sizeof buf) len = sizeof buf - 1;
-        memcpy(buf, p->s + start, len); buf[len] = 0;
-        char *end = NULL;
-        double v = strtod(buf, &end);
-        int dots = 0;
-        for (size_t k = 0; k < len; k++) dots += buf[k] == '.';
-        if (!end || *end || dots > 1 || len == 0 || (len == 1 && buf[0] == '.')) { p->i = start; return adc__fail(p, "bad number"); }
+        double v = 0;
+        const size_t len = adc__number(p->s + p->i, p->n - p->i, &v);
+        if (len == 0 || (p->i + len < p->n && p->s[p->i + len] == '.')) return adc__fail(p, "bad number");
+        p->i += len;
         int n = adc__push(p, N_NUM);
-        if (n >= 0) p->e->nodes[n].num = v;
+        if (n >= 0) p->e->nodes[n].u.num = v;
         return n;
     }
     if (adc__isalpha(c) || c == '_') {
@@ -302,45 +402,18 @@ static int adc__primary(adc__parser *p) {
         while (p->i < p->n && (adc__isalpha(p->s[p->i]) || adc__isdigit(p->s[p->i]) || p->s[p->i] == '_')) p->i++;
         char name[48];
         size_t len = p->i - start;
-        if (len >= sizeof name) len = sizeof name - 1;
+        if (len >= sizeof name) len = sizeof name - 1; /* longer than every known name: stays unknown */
         memcpy(name, p->s + start, len); name[len] = 0;
-        if (adc__eat(p, "(")) {
-            int args[64], na = 0;
-            if (!adc__eat(p, ")")) {
-                do {
-                    int a = adc__ternary(p);
-                    if (a < 0) return -1;
-                    if (na < 64) args[na++] = a;
-                } while (adc__eat(p, ","));
-                if (!adc__eat(p, ")")) return adc__fail(p, "expected ')'");
-            }
-            int f = -1;
-            for (int k = 0; k < F_COUNT; k++) if (!strcmp(name, adc__fn_names[k])) { f = k; break; }
-            if (f < 0) { p->i = start; char m[96]; snprintf(m, sizeof m, "unknown function '%s'", name); return adc__fail(p, m); }
-            if (na < adc__fn_min[f] || na > adc__fn_max[f]) {
-                p->i = start;
-                char m[96];
-                if (adc__fn_min[f] == adc__fn_max[f]) snprintf(m, sizeof m, "'%s' takes %d argument(s), got %d", name, adc__fn_min[f], na);
-                else snprintf(m, sizeof m, "'%s' takes %d+ argument(s), got %d", name, adc__fn_min[f], na);
-                return adc__fail(p, m);
-            }
-            int n = adc__push(p, N_CALL);
-            if (n < 0) return -1;
-            int *a = (int *)adc__alloc(sizeof(int) * (size_t)na);
-            if (!a) return adc__fail(p, "out of memory");
-            memcpy(a, args, sizeof(int) * (size_t)na);
-            p->e->nodes[n].op = f; p->e->nodes[n].nargs = na; p->e->nodes[n].args = a;
-            return n;
-        }
+        if (adc__eat(p, "(")) return adc__call_args(p, name, start);
         if (!strcmp(name, "true") || !strcmp(name, "false")) {
             int n = adc__push(p, N_NUM);
-            if (n >= 0) p->e->nodes[n].num = name[0] == 't' ? 1.0 : 0.0;
+            if (n >= 0) p->e->nodes[n].u.num = name[0] == 't' ? 1.0 : 0.0;
             return n;
         }
         for (int v = 0; v <= p->allowed_end; v++) {
             if (!strcmp(name, adc__var_names[v])) {
                 int n = adc__push(p, N_VAR);
-                if (n >= 0) p->e->nodes[n].op = v;
+                if (n >= 0) p->e->nodes[n].op = (short)v;
                 return n;
             }
         }
@@ -359,18 +432,19 @@ static int adc__power(adc__parser *p) {
     if (adc__eat(p, "^")) return adc__bin(p, OP_POW, n, adc__unary(p));
     return n;
 }
-static int adc__unary(adc__parser *p) {
-    if (adc__eat(p, "-")) { int a = adc__unary(p); if (a < 0) return -1; int n = adc__push(p, N_NEG); if (n >= 0) p->e->nodes[n].a = a; return n; }
+static int adc__unary_op(adc__parser *p) {
+    if (adc__eat(p, "-")) return adc__un(p, N_NEG, adc__unary(p));
     if (adc__eat(p, "+")) return adc__unary(p);
-    if (adc__peek(p, "!") && !adc__peek(p, "!=")) {
-        adc__eat(p, "!");
-        int a = adc__unary(p);
-        if (a < 0) return -1;
-        int n = adc__push(p, N_NOT);
-        if (n >= 0) p->e->nodes[n].a = a;
-        return n;
-    }
+    if (adc__peek(p, "!") && !adc__peek(p, "!=")) { adc__eat(p, "!"); return adc__un(p, N_NOT, adc__unary(p)); }
     return adc__power(p);
+}
+/* Every recursion of the parser passes through adc__unary or adc__ternary: both count the depth. */
+static int adc__unary(adc__parser *p) {
+    if (p->depth >= ADC_MAX_DEPTH) return adc__fail(p, "expression is nested too deeply");
+    p->depth++;
+    const int n = adc__unary_op(p);
+    p->depth--;
+    return n;
 }
 static int adc__mul(adc__parser *p) {
     int n = adc__unary(p);
@@ -401,7 +475,7 @@ static int adc__cmp(adc__parser *p) {
 }
 static int adc__and(adc__parser *p) { int n = adc__cmp(p); while (n >= 0 && adc__eat(p, "&&")) n = adc__bin(p, OP_AND, n, adc__cmp(p)); return n; }
 static int adc__or(adc__parser *p) { int n = adc__and(p); while (n >= 0 && adc__eat(p, "||")) n = adc__bin(p, OP_OR, n, adc__and(p)); return n; }
-static int adc__ternary(adc__parser *p) {
+static int adc__choice(adc__parser *p) {
     int c = adc__or(p);
     if (c < 0 || !adc__eat(p, "?")) return c;
     int a = adc__ternary(p);
@@ -410,7 +484,15 @@ static int adc__ternary(adc__parser *p) {
     int b = adc__ternary(p);
     if (b < 0) return -1;
     int n = adc__push(p, N_TERN);
-    if (n >= 0) { p->e->nodes[n].c = c; p->e->nodes[n].a = a; p->e->nodes[n].b = b; }
+    if (n < 0) return -1;
+    p->e->nodes[n].c = c; p->e->nodes[n].a = a; p->e->nodes[n].b = b;
+    return adc__link(p, n, c) < 0 || adc__link(p, n, a) < 0 ? -1 : adc__link(p, n, b);
+}
+static int adc__ternary(adc__parser *p) {
+    if (p->depth >= ADC_MAX_DEPTH) return adc__fail(p, "expression is nested too deeply");
+    p->depth++;
+    const int n = adc__choice(p);
+    p->depth--;
     return n;
 }
 static int adc__reads_value(const adc_expr *e, int n) {
@@ -422,24 +504,22 @@ static int adc__reads_value(const adc_expr *e, int n) {
     case N_BIN: return adc__reads_value(e, x->a) || adc__reads_value(e, x->b);
     case N_TERN: return adc__reads_value(e, x->c) || adc__reads_value(e, x->a) || adc__reads_value(e, x->b);
     default:
-        for (int k = 0; k < x->nargs; k++) if (adc__reads_value(e, x->args[k])) return 1;
+        for (int k = 0; k < x->nargs; k++) if (adc__reads_value(e, x->u.args[k])) return 1;
         return 0;
     }
 }
 static void adc__expr_free(adc_expr *e) {
     if (!e) return;
-    for (int k = 0; k < e->count; k++) if (e->nodes[k].args) ADC_FREE(e->nodes[k].args);
+    for (int k = 0; k < e->count; k++) if (e->nodes[k].kind == N_CALL) ADC_FREE(e->nodes[k].u.args);
     ADC_FREE(e->nodes);
-    ADC_FREE(e->source);
     ADC_FREE(e);
 }
 /* level: 0 screen, 1 curve, 2 formula */
 static adc_expr *adc__expr_parse(const char *src, int level, char *err, size_t err_len) {
     adc_expr *e = (adc_expr *)adc__alloc(sizeof *e);
-    if (!e) return NULL;
-    e->source = adc__strdup(src);
+    if (!e) { adc__err(err, err_len, "out of memory"); return NULL; }
     adc__parser p;
-    p.s = src; p.i = 0; p.n = strlen(src); p.e = e; p.err = err; p.err_len = err_len; p.failed = 0;
+    p.s = src; p.i = 0; p.n = strlen(src); p.e = e; p.err = err; p.err_len = err_len; p.failed = 0; p.depth = 0;
     p.allowed_end = level == 0 ? V_SCREEN_END : (level == 1 ? V_CURVE_END : V_COUNT - 1);
     size_t k = 0;
     while (k < p.n && (src[k] == ' ' || src[k] == '\t' || src[k] == '\n' || src[k] == '\r')) k++;
@@ -448,6 +528,10 @@ static adc_expr *adc__expr_parse(const char *src, int level, char *err, size_t e
     adc__ws(&p);
     if (e->root >= 0 && p.i < p.n) { char m[32]; snprintf(m, sizeof m, "unexpected '%c'", src[p.i]); adc__fail(&p, m); }
     if (p.failed || e->root < 0) { adc__expr_free(e); return NULL; }
+    if (e->count < e->cap) { /* give the spare nodes back; keeping them is fine if memory is short */
+        adc__node *fit = (adc__node *)adc__alloc(sizeof(adc__node) * (size_t)e->count);
+        if (fit) { memcpy(fit, e->nodes, sizeof(adc__node) * (size_t)e->count); ADC_FREE(e->nodes); e->nodes = fit; e->cap = e->count; }
+    }
     e->coef = -2;
     const adc__node *r = &e->nodes[e->root];
     if (r->kind == N_VAR && r->op == V_BASE) e->coef = -1;
@@ -459,10 +543,41 @@ static adc_expr *adc__expr_parse(const char *src, int level, char *err, size_t e
     return e;
 }
 static double adc__fmod(double x, double y) { return (y == 0 || isinf(x)) ? NAN : fmod(x, y); }
+static double adc__eval(const adc_expr *e, int n, const double *v);
+/* Apart from adc__eval, which recurses, so that only calls pay for these locals on the stack. */
+static double adc__call(const adc_expr *e, const adc__node *x, const double *v) {
+    double a = adc__eval(e, x->u.args[0], v), b = 0, c = 0;
+    if (x->op == F_MIN || x->op == F_MAX) {
+        for (int k = 1; k < x->nargs; k++) {
+            b = adc__eval(e, x->u.args[k], v);
+            if (x->op == F_MIN ? b < a : b > a) a = b;
+        }
+        return a;
+    }
+    if (x->nargs > 1) b = adc__eval(e, x->u.args[1], v);
+    if (x->nargs > 2) c = adc__eval(e, x->u.args[2], v);
+    switch (x->op) {
+    case F_CLAMP: { const double t = a < c ? a : c; return b > t ? b : t; }
+    case F_POW: return pow(a, b);
+    case F_SQRT: return sqrt(a);
+    case F_LN: case F_LOG: return log(a);
+    case F_LOG10: return log10(a);
+    case F_LOG2: return log(a) / log(2.0);
+    case F_EXP: return exp(a);
+    case F_ABS: return fabs(a);
+    case F_SIGN: return a > 0 ? 1.0 : (a < 0 ? -1.0 : a);
+    case F_FLOOR: return floor(a);
+    case F_CEIL: return ceil(a);
+    case F_ROUND: return floor(a + 0.5);
+    case F_LERP: return a + (b - a) * c;
+    case F_STEP: return b < a ? 0.0 : 1.0;
+    default: { double t = (c - a) / (b - a); t = t < 0 ? 0 : (t > 1 ? 1 : t); return t * t * (3 - 2 * t); }
+    }
+}
 static double adc__eval(const adc_expr *e, int n, const double *v) {
     const adc__node *x = &e->nodes[n];
     switch (x->kind) {
-    case N_NUM: return x->num;
+    case N_NUM: return x->u.num;
     case N_VAR: return v[x->op];
     case N_NEG: return -adc__eval(e, x->a, v);
     case N_NOT: return adc__eval(e, x->a, v) != 0.0 ? 0.0 : 1.0;
@@ -486,30 +601,7 @@ static double adc__eval(const adc_expr *e, int n, const double *v) {
         default: return a >= b;
         }
     }
-    default: {
-        double a[64] = {0};
-        const int na = x->nargs < 64 ? x->nargs : 64;
-        for (int k = 0; k < na; k++) a[k] = adc__eval(e, x->args[k], v);
-        switch (x->op) {
-        case F_MIN: { double m = a[0]; for (int k = 1; k < na; k++) if (a[k] < m) m = a[k]; return m; }
-        case F_MAX: { double m = a[0]; for (int k = 1; k < na; k++) if (a[k] > m) m = a[k]; return m; }
-        case F_CLAMP: { double t = a[0] < a[2] ? a[0] : a[2]; return a[1] > t ? a[1] : t; }
-        case F_POW: return pow(a[0], a[1]);
-        case F_SQRT: return sqrt(a[0]);
-        case F_LN: case F_LOG: return log(a[0]);
-        case F_LOG10: return log10(a[0]);
-        case F_LOG2: return log(a[0]) / log(2.0);
-        case F_EXP: return exp(a[0]);
-        case F_ABS: return fabs(a[0]);
-        case F_SIGN: return a[0] > 0 ? 1.0 : (a[0] < 0 ? -1.0 : a[0]);
-        case F_FLOOR: return floor(a[0]);
-        case F_CEIL: return ceil(a[0]);
-        case F_ROUND: return floor(a[0] + 0.5);
-        case F_LERP: return a[0] + (a[1] - a[0]) * a[2];
-        case F_STEP: return a[1] < a[0] ? 0.0 : 1.0;
-        default: { double t = (a[2] - a[0]) / (a[1] - a[0]); t = t < 0 ? 0 : (t > 1 ? 1 : t); return t * t * (3 - 2 * t); }
-        }
-    }
+    default: return adc__call(e, x, v);
     }
 }
 static void adc__vars(double *v, const adc_screen *s, double ratio, double axis, double ref, double rw, double rh,
@@ -551,19 +643,27 @@ struct adc_strategy {
     int value_dependent;
     /* objects owned (freed with the strategy) */
     adc__curve **curves; unsigned ncurves; adc_expr **exprs; unsigned nexprs;
+    adc_strategy *kin;        /* other strategies of the same document, whose objects this one may share */
+    adc_strategy *next;       /* list of replaced strategies */
     /* memo */
-    const ad_metrics *memo_m; uint32_t memo_gen; double memo_w, memo_h; adc_resolved memo;
+    const ad_metrics *memo_m; uint32_t memo_gen; ad_input memo_in; adc_resolved memo;
 };
 
-static void adc__own_curve(adc_strategy *s, adc__curve *c) {
-    adc__curve **n = (adc__curve **)adc__alloc(sizeof(*n) * (s->ncurves + 1));
+static void adc__curve_free(adc__curve *c) { if (c) { ADC_FREE(c->at); ADC_FREE(c->fac); ADC_FREE(c); } }
+/* Both take the object in any case: without memory it is freed and 0 returned. */
+static int adc__own_curve(adc_strategy *s, adc__curve *c) {
+    adc__curve **n = c ? (adc__curve **)adc__alloc(sizeof(*n) * (s->ncurves + 1)) : NULL;
+    if (!n) { adc__curve_free(c); return 0; }
     if (s->curves) { memcpy(n, s->curves, sizeof(*n) * s->ncurves); ADC_FREE(s->curves); }
     n[s->ncurves++] = c; s->curves = n;
+    return 1;
 }
-static void adc__own_expr(adc_strategy *s, adc_expr *e) {
+static int adc__own_expr(adc_strategy *s, adc_expr *e) {
     adc_expr **n = (adc_expr **)adc__alloc(sizeof(*n) * (s->nexprs + 1));
+    if (!n) { adc__expr_free(e); return 0; }
     if (s->exprs) { memcpy(n, s->exprs, sizeof(*n) * s->nexprs); ADC_FREE(s->exprs); }
     n[s->nexprs++] = e; s->exprs = n;
+    return 1;
 }
 static adc__patch adc__default_cfg(void) {
     static adc__curve linear = {C_LINEAR, 0, 0, NULL, NULL, NULL, NULL, NULL};
@@ -721,11 +821,10 @@ int adc_value_dependent(const adc_strategy *s) { return s ? s->value_dependent :
 
 static const adc_resolved *adc__memo(const adc_strategy *cs, const ad_metrics *m) {
     adc_strategy *s = (adc_strategy *)cs;
-    if (s->memo_m != m || s->memo_gen != m->generation || s->memo_w != (double)m->in.width || s->memo_h != (double)m->in.height ||
-        s->memo.screen.font_scale != (double)m->in.font_scale || s->memo.screen.density != (double)m->in.density) {
+    if (s->memo_m != m || s->memo_gen != m->generation || !ad_input_same(&s->memo_in, &m->in)) {
         adc_screen sc = adc_screen_from_metrics(m);
         adc_resolve(s, &sc, &s->memo);
-        s->memo_m = m; s->memo_gen = m->generation; s->memo_w = m->in.width; s->memo_h = m->in.height;
+        s->memo_m = m; s->memo_gen = m->generation; s->memo_in = m->in;
     }
     return &s->memo;
 }
@@ -748,7 +847,7 @@ const char *adc_explain(const adc_strategy *s, const adc_screen *screen, char *b
 /* ── JSON ───────────────────────────────────────────────────────────────────────────── */
 enum { J_NULL, J_BOOL, J_NUM, J_STR, J_ARR, J_OBJ };
 typedef struct adc__json { int type; double num; int b; char *str; struct adc__json *items; char **keys; int count; } adc__json;
-typedef struct adc__jp { const char *s; size_t i; char *err; size_t err_len; int failed; } adc__jp;
+typedef struct adc__jp { const char *s; size_t i; char *err; size_t err_len; int failed, depth; } adc__jp;
 
 static void adc__jfree(adc__json *v) {
     if (!v) return;
@@ -762,52 +861,77 @@ static void adc__jfail(adc__jp *p, const char *m) {
 }
 static void adc__jws(adc__jp *p) { while (p->s[p->i] == ' ' || p->s[p->i] == '\n' || p->s[p->i] == '\r' || p->s[p->i] == '\t') p->i++; }
 static int adc__jvalue(adc__jp *p, adc__json *out);
+/* The 4 digits of \uXXXX, or -1. */
+static long adc__jhex4(adc__jp *p) {
+    long cp = 0;
+    for (int k = 0; k < 4; k++) {
+        const char h = p->s[p->i];
+        cp <<= 4;
+        if (h >= '0' && h <= '9') cp |= h - '0';
+        else if (h >= 'a' && h <= 'f') cp |= h - 'a' + 10;
+        else if (h >= 'A' && h <= 'F') cp |= h - 'A' + 10;
+        else return -1;
+        p->i++;
+    }
+    return cp;
+}
 static char *adc__jstr(adc__jp *p) {
     size_t cap = 32, n = 0;
     char *b = (char *)adc__alloc(cap);
+    const char *problem = "out of memory";
     p->i++;
-    for (;;) {
-        char c = p->s[p->i++];
-        if (!c) { adc__jfail(p, "Unterminated string"); ADC_FREE(b); return NULL; }
-        if (c == '"') break;
+    while (b) {
+        char c = p->s[p->i];
+        if (n + 5 > cap) { /* room for 4 bytes of UTF-8 and the final NUL */
+            char *nb = (char *)adc__alloc(cap * 2);
+            if (!nb) break;
+            memcpy(nb, b, n); ADC_FREE(b); b = nb; cap *= 2;
+        }
+        if (!c) { problem = "Unterminated string"; break; }
+        p->i++;
+        if (c == '"') { b[n] = 0; return b; }
         if (c == '\\') {
-            char e = p->s[p->i++];
-            unsigned cp = 0;
-            switch (e) {
-            case '"': case '\\': case '/': c = e; break;
-            case 'b': c = '\b'; break;
-            case 'f': c = '\f'; break;
-            case 'n': c = '\n'; break;
-            case 'r': c = '\r'; break;
-            case 't': c = '\t'; break;
-            case 'u':
-                for (int k = 0; k < 4; k++) {
-                    char h = p->s[p->i++];
-                    cp <<= 4;
-                    if (h >= '0' && h <= '9') cp |= (unsigned)(h - '0');
-                    else if (h >= 'a' && h <= 'f') cp |= (unsigned)(h - 'a' + 10);
-                    else if (h >= 'A' && h <= 'F') cp |= (unsigned)(h - 'A' + 10);
-                    else { adc__jfail(p, "Bad unicode escape"); ADC_FREE(b); return NULL; }
+            const char e = p->s[p->i];
+            if (e) p->i++;
+            if (e == 'u') {
+                long cp = adc__jhex4(p);
+                if (cp >= 0xD800 && cp <= 0xDBFF && p->s[p->i] == '\\' && p->s[p->i + 1] == 'u') { /* surrogate pair */
+                    const size_t back = p->i;
+                    p->i += 2;
+                    const long low = adc__jhex4(p);
+                    if (low >= 0xDC00 && low <= 0xDFFF) cp = 0x10000 + ((cp - 0xD800) << 10) + (low - 0xDC00);
+                    else p->i = back;
                 }
-                if (n + 4 >= cap) { char *nb = (char *)adc__alloc(cap * 2); memcpy(nb, b, n); ADC_FREE(b); b = nb; cap *= 2; }
+                if (cp < 0) { problem = "Bad unicode escape"; break; }
                 if (cp < 0x80) b[n++] = (char)cp;
                 else if (cp < 0x800) { b[n++] = (char)(0xC0 | (cp >> 6)); b[n++] = (char)(0x80 | (cp & 0x3F)); }
-                else { b[n++] = (char)(0xE0 | (cp >> 12)); b[n++] = (char)(0x80 | ((cp >> 6) & 0x3F)); b[n++] = (char)(0x80 | (cp & 0x3F)); }
+                else if (cp < 0x10000) { b[n++] = (char)(0xE0 | (cp >> 12)); b[n++] = (char)(0x80 | ((cp >> 6) & 0x3F)); b[n++] = (char)(0x80 | (cp & 0x3F)); }
+                else {
+                    b[n++] = (char)(0xF0 | (cp >> 18)); b[n++] = (char)(0x80 | ((cp >> 12) & 0x3F));
+                    b[n++] = (char)(0x80 | ((cp >> 6) & 0x3F)); b[n++] = (char)(0x80 | (cp & 0x3F));
+                }
                 continue;
-            default: adc__jfail(p, "Bad escape"); ADC_FREE(b); return NULL;
             }
+            if (e == '"' || e == '\\' || e == '/') c = e;
+            else if (e == 'b') c = '\b';
+            else if (e == 'f') c = '\f';
+            else if (e == 'n') c = '\n';
+            else if (e == 'r') c = '\r';
+            else if (e == 't') c = '\t';
+            else { problem = "Bad escape"; break; }
         }
-        if (n + 2 >= cap) { char *nb = (char *)adc__alloc(cap * 2); memcpy(nb, b, n); ADC_FREE(b); b = nb; cap *= 2; }
         b[n++] = c;
     }
-    b[n] = 0;
-    return b;
+    ADC_FREE(b);
+    adc__jfail(p, problem);
+    return NULL;
 }
 static int adc__jpush(adc__json *v) {
     if ((v->count & (v->count - 1)) == 0) {
-        int cap = v->count ? v->count * 2 : 4;
+        const int cap = v->count ? v->count * 2 : 1;
         adc__json *ni = (adc__json *)adc__alloc(sizeof(adc__json) * (size_t)cap);
         char **nk = (char **)adc__alloc(sizeof(char *) * (size_t)cap);
+        if (!ni || !nk) { ADC_FREE(ni); ADC_FREE(nk); return -1; }
         if (v->count) { memcpy(ni, v->items, sizeof(adc__json) * (size_t)v->count); memcpy(nk, v->keys, sizeof(char *) * (size_t)v->count); }
         if (v->items) ADC_FREE(v->items);
         if (v->keys) ADC_FREE(v->keys);
@@ -825,6 +949,8 @@ static int adc__jvalue(adc__jp *p, adc__json *out) {
         p->i++;
         adc__jws(p);
         if (p->s[p->i] == close) { p->i++; return 1; }
+        if (p->depth >= ADC_MAX_DEPTH) { adc__jfail(p, "nested too deeply"); return 0; }
+        p->depth++;
         for (;;) {
             adc__jws(p);
             char *key = NULL;
@@ -837,11 +963,12 @@ static int adc__jvalue(adc__jp *p, adc__json *out) {
                 p->i++;
             }
             int k = adc__jpush(out);
+            if (k < 0) { ADC_FREE(key); adc__jfail(p, "out of memory"); return 0; }
             out->keys[k] = key;
             if (!adc__jvalue(p, &out->items[k])) return 0;
             adc__jws(p);
             if (p->s[p->i] == ',') { p->i++; continue; }
-            if (p->s[p->i] == close) { p->i++; return 1; }
+            if (p->s[p->i] == close) { p->i++; p->depth--; return 1; }
             adc__jfail(p, out->type == J_OBJ ? "Expected ',' or '}'" : "Expected ',' or ']'");
             return 0;
         }
@@ -851,11 +978,12 @@ static int adc__jvalue(adc__jp *p, adc__json *out) {
     if (!strncmp(p->s + p->i, "false", 5)) { out->type = J_BOOL; out->b = 0; p->i += 5; return 1; }
     if (!strncmp(p->s + p->i, "null", 4)) { out->type = J_NULL; p->i += 4; return 1; }
     if (c == '-' || adc__isdigit(c)) {
-        char *end = NULL;
+        const size_t from = p->i + (c == '-');
+        const size_t len = adc__number(p->s + from, (size_t)-1, &out->num); /* stops at the final NUL */
         out->type = J_NUM;
-        out->num = strtod(p->s + p->i, &end);
-        if (end == p->s + p->i) { adc__jfail(p, "Bad number"); return 0; }
-        p->i = (size_t)(end - p->s);
+        if (!len) { adc__jfail(p, "Bad number"); return 0; }
+        if (c == '-') out->num = -out->num;
+        p->i = from + len;
         return 1;
     }
     adc__jfail(p, c ? "Unexpected character" : "Unexpected end of JSON");
@@ -877,7 +1005,7 @@ static int adc__rfail(adc__rd *r, const char *path, const char *msg) {
 static int adc__rnum(adc__rd *r, const adc__json *v, const char *path, double *out) {
     if (!v || v->type == J_NULL) return 0;
     if (v->type != J_NUM) { adc__rfail(r, path, "must be a number"); return 0; }
-    if (!isfinite(v->num)) { adc__rfail(r, path, "must be finite"); return 0; }
+    if (!(fabs(v->num) <= 3.4028234663852886e38)) { adc__rfail(r, path, "must be finite"); return 0; }
     *out = (double)(float)v->num; /* Float precision like the reference */
     return 1;
 }
@@ -896,7 +1024,7 @@ static adc__curve *adc__rcurve(adc__rd *r, const adc__json *v, const char *path)
     else { adc__rfail(r, path, "must be an object or string"); return NULL; }
     if (!type) { snprintf(p2, sizeof p2, "%.200s.type", path); adc__rfail(r, p2, "is required"); return NULL; }
     adc__curve *c = (adc__curve *)adc__alloc(sizeof *c);
-    adc__own_curve(r->owner, c);
+    if (!adc__own_curve(r->owner, c)) { adc__rfail(r, path, "out of memory"); return NULL; }
     double d = 0;
 #define ADC_PARAM(key, def) (snprintf(p2, sizeof p2, "%.200s." key, path), adc__rnum(r, adc__jget(obj, key), p2, &d) ? d : (def))
     if (!strcmp(type, "linear")) c->kind = C_LINEAR;
@@ -912,7 +1040,7 @@ static adc__curve *adc__rcurve(adc__rd *r, const adc__json *v, const char *path)
         c->kind = C_EXPR;
         c->expr = adc__expr_parse(e->str, 1, err, sizeof err);
         if (!c->expr) { char m[340]; snprintf(m, sizeof m, ": %s", err); adc__rfail(r, p2, m); return NULL; }
-        adc__own_expr(r->owner, c->expr);
+        if (!adc__own_expr(r->owner, c->expr)) { c->expr = NULL; adc__rfail(r, p2, "out of memory"); return NULL; }
     } else if (!strcmp(type, "breakpoints")) {
         const adc__json *pts = adc__jget(obj, "points");
         snprintf(p2, sizeof p2, "%.200s.points", path);
@@ -921,6 +1049,7 @@ static adc__curve *adc__rcurve(adc__rd *r, const adc__json *v, const char *path)
         c->kind = C_BREAK; c->npoints = pts->count;
         c->at = (double *)adc__alloc(sizeof(double) * (size_t)pts->count);
         c->fac = (double *)adc__alloc(sizeof(double) * (size_t)pts->count);
+        if (!c->at || !c->fac) { adc__rfail(r, p2, "out of memory"); return NULL; }
         for (int k = 0; k < pts->count; k++) {
             char pp[280];
             snprintf(pp, sizeof pp, "%.200s.points[%d]", path, k);
@@ -1012,7 +1141,7 @@ static void adc__rpatch(adc__rd *r, const adc__json *o, const char *path, adc__p
         char err[300];
         p->xf = adc__expr_parse(f->str, 2, err, sizeof err);
         if (!p->xf) { char m[340]; snprintf(m, sizeof m, ": %s", err); adc__rfail(r, q, m); return; }
-        adc__own_expr(r->owner, p->xf);
+        if (!adc__own_expr(r->owner, p->xf)) { p->xf = NULL; adc__rfail(r, q, "out of memory"); return; }
         p->xf_kind = 1; p->has |= P_XF;
     }
 }
@@ -1059,18 +1188,23 @@ static adc_strategy **adc__reg; static unsigned adc__nreg;
 static adc_strategy **adc__formulas; static unsigned adc__nformulas;
 static adc_strategy **adc__builtins; static unsigned adc__nbuiltins; /* built-ins then presets */
 static const adc_strategy *adc__default_strategy;
+static adc_strategy *adc__replaced; /* children and callers may still point to them: freed by adc_reset */
 static int adc__lookup_builtins_only;
 
 void adc_free(adc_strategy *s) {
     if (!s) return;
-    for (unsigned k = 0; k < s->ncurves; k++) { ADC_FREE(s->curves[k]->at); ADC_FREE(s->curves[k]->fac); ADC_FREE(s->curves[k]); }
+    adc_free(s->kin); /* one level: only the first strategy of a document has a list */
+    while (s->next) { adc_strategy *n = s->next; s->next = n->next; n->next = NULL; adc_free(n); }
+    for (unsigned k = 0; k < s->ncurves; k++) adc__curve_free(s->curves[k]);
     for (unsigned k = 0; k < s->nexprs; k++) adc__expr_free(s->exprs[k]);
     for (unsigned k = 0; k < s->nrules; k++) ADC_FREE(s->rules[k].name);
     ADC_FREE(s->curves); ADC_FREE(s->exprs); ADC_FREE(s->rules); ADC_FREE(s->id); ADC_FREE(s);
 }
 static adc_strategy *adc__new(const char *id) {
     adc_strategy *s = (adc_strategy *)adc__alloc(sizeof *s);
+    if (!s) return NULL;
     s->id = adc__strdup(id);
+    if (!s->id) { ADC_FREE(s); return NULL; }
     s->cfg = adc__default_cfg();
     return s;
 }
@@ -1080,16 +1214,19 @@ static void adc__finish(adc_strategy *s) {
 }
 /* deep-copies the configuration of `parent` into `s` (curves/exprs are shared by pointer, so the
  * child keeps the parent alive: parents live in the registry / built-ins, which outlive children). */
-static void adc__inherit(adc_strategy *s, const adc_strategy *parent) {
+static int adc__inherit(adc_strategy *s, const adc_strategy *parent) {
     s->cfg = parent->cfg;
     if (parent->nrules) {
         s->rules = (adc__rule *)adc__alloc(sizeof(adc__rule) * parent->nrules);
-        for (unsigned k = 0; k < parent->nrules; k++) {
-            s->rules[k] = parent->rules[k];
-            s->rules[k].name = adc__strdup(parent->rules[k].name);
+        if (!s->rules) return 0;
+        for (; s->nrules < parent->nrules; s->nrules++) {
+            adc__rule *copy = &s->rules[s->nrules];
+            *copy = parent->rules[s->nrules];
+            copy->name = adc__strdup(copy->name);
+            if (!copy->name) return 0;
         }
-        s->nrules = parent->nrules;
     }
+    return 1;
 }
 static const adc_strategy *adc__find(adc_strategy **list, unsigned n, const char *id, int ci) {
     for (unsigned k = 0; k < n; k++) if (ci ? adc__ieq(list[k]->id, id) : !strcmp(list[k]->id, id)) return list[k];
@@ -1102,26 +1239,39 @@ const adc_strategy *adc_get(const char *id) {
     const adc_strategy *s = adc__lookup_builtins_only ? NULL : adc__find(adc__reg, adc__nreg, id, 0);
     return s ? s : adc__find(adc__builtins, adc__nbuiltins, id, 1);
 }
-static void adc__list_add(adc_strategy ***list, unsigned *n, adc_strategy *s) {
-    for (unsigned k = 0; k < *n; k++) {
-        if (!strcmp((*list)[k]->id, s->id)) { (*list)[k] = s; return; } /* replaced: old one stays alive (children may point to it) */
-    }
-    adc_strategy **nl = (adc_strategy **)adc__alloc(sizeof(*nl) * (*n + 1));
-    if (*list) { memcpy(nl, *list, sizeof(*nl) * *n); ADC_FREE(*list); }
-    nl[(*n)++] = s; *list = nl;
+/* Makes room for `extra` more entries, so that the following adc__list_add calls cannot fail. */
+static int adc__list_grow(adc_strategy ***list, unsigned n, unsigned extra) {
+    adc_strategy **nl = (adc_strategy **)adc__alloc(sizeof(*nl) * (n + extra));
+    if (!nl) return 0;
+    if (*list) { memcpy(nl, *list, sizeof(*nl) * n); ADC_FREE(*list); }
+    *list = nl;
+    return 1;
 }
-int adc_register(adc_strategy *s) { if (!s) return 0; adc__list_add(&adc__reg, &adc__nreg, s); return 1; }
+static void adc__list_add(adc_strategy **list, unsigned *n, adc_strategy *s) {
+    for (unsigned k = 0; k < *n; k++) {
+        if (list[k] == s) return;
+        if (!strcmp(list[k]->id, s->id)) { list[k]->next = adc__replaced; adc__replaced = list[k]; list[k] = s; return; }
+    }
+    list[(*n)++] = s;
+}
+int adc_register(adc_strategy *s) {
+    if (!s || !adc__list_grow(&adc__reg, adc__nreg, 1)) return 0;
+    for (adc_strategy **p = &adc__replaced; *p; p = &(*p)->next)
+        if (*p == s) { *p = s->next; s->next = NULL; break; } /* a replaced strategy comes back */
+    adc__list_add(adc__reg, &adc__nreg, s);
+    return 1;
+}
 void adc_unregister(const char *id) {
     for (unsigned k = 0; k < adc__nreg; k++)
         if (!strcmp(adc__reg[k]->id, id)) { if (adc__default_strategy == adc__reg[k]) adc__default_strategy = NULL; adc__reg[k] = adc__reg[--adc__nreg]; return; }
 }
-const adc_strategy *adc_default(void) { adc__ensure_builtins(); return adc__default_strategy ? adc__default_strategy : adc__builtins[0]; }
+const adc_strategy *adc_default(void) { adc__ensure_builtins(); return adc__default_strategy ? adc__default_strategy : (adc__nbuiltins ? adc__builtins[0] : NULL); }
 void adc_set_default(const adc_strategy *s) { adc__default_strategy = s; }
 
-/* Parses a document; on success appends the strategies to *out (caller registers). */
+/* Parses a document; on success *out is a new array of *nout strategies with distinct ids (caller registers them). */
 static int adc__decode(const char *json, adc_strategy ***out, unsigned *nout, char **default_id, char *err, size_t err_len) {
     adc__jp jp;
-    jp.s = json; jp.i = 0; jp.err = err; jp.err_len = err_len; jp.failed = 0;
+    jp.s = json; jp.i = 0; jp.err = err; jp.err_len = err_len; jp.failed = 0; jp.depth = 0;
     adc__json root;
     if (!adc__jvalue(&jp, &root)) { adc__jfree(&root); return 0; }
     adc__jws(&jp);
@@ -1136,7 +1286,7 @@ static int adc__decode(const char *json, adc_strategy ***out, unsigned *nout, ch
         items = adc__jget(&root, "strategies");
         if (items->type != J_ARR) { adc__err(err, err_len, "strategies must be an array"); adc__jfree(&root); return 0; }
         const adc__json *d = adc__jget(&root, "default");
-        if (default_id && d && d->type == J_STR) *default_id = adc__strdup(d->str);
+        if (default_id && d && d->type == J_STR && !(*default_id = adc__strdup(d->str))) { adc__err(err, err_len, "out of memory"); adc__jfree(&root); return 0; }
     } else if (root.type == J_OBJ) {
         memset(&single, 0, sizeof single);
         single.type = J_ARR; single.count = 1; single.items = &root;
@@ -1146,7 +1296,8 @@ static int adc__decode(const char *json, adc_strategy ***out, unsigned *nout, ch
     const int n = items->count;
     adc_strategy **built = (adc_strategy **)adc__alloc(sizeof(adc_strategy *) * (size_t)(n ? n : 1));
     int *state = (int *)adc__alloc(sizeof(int) * (size_t)(n ? n : 1)); /* 0 todo, 1 building, 2 done */
-    int ok = 1;
+    int ok = built && state;
+    if (!ok) adc__err(err, err_len, "out of memory");
     for (int k = 0; k < n && ok; k++) {
         const adc__json *it = &items->items[k];
         const adc__json *id = adc__jget(it, "id");
@@ -1154,6 +1305,7 @@ static int adc__decode(const char *json, adc_strategy ***out, unsigned *nout, ch
         snprintf(q, sizeof q, "strategies[%d]", k);
         if (it->type != J_OBJ) { char m[96]; snprintf(m, sizeof m, "%.200s must be an object", q); adc__err(err, err_len, m); ok = 0; break; }
         if (!id || id->type != J_STR) { char m[96]; snprintf(m, sizeof m, "%.200s.id is required", q); adc__err(err, err_len, m); ok = 0; break; }
+        if (adc__blank(id->str)) { char m[96]; snprintf(m, sizeof m, "%.60s.id must not be blank", q); adc__err(err, err_len, m); ok = 0; break; }
         for (int j = 0; j < k; j++) {
             if (!strcmp(adc__jget(&items->items[j], "id")->str, id->str)) { char m[160]; snprintf(m, sizeof m, "Duplicate strategy id '%s'", id->str); adc__err(err, err_len, m); ok = 0; }
         }
@@ -1179,7 +1331,7 @@ static int adc__decode(const char *json, adc_strategy ***out, unsigned *nout, ch
                 }
             }
             adc_strategy *s = adc__new(sid);
-            if (parent) adc__inherit(s, parent);
+            if (!s || (parent && !adc__inherit(s, parent))) { adc_free(s); adc__err(err, err_len, "out of memory"); ok = 0; break; }
             adc__rd rd;
             rd.err = err; rd.err_len = err_len; rd.failed = 0; rd.owner = s;
             adc__patch p;
@@ -1195,9 +1347,12 @@ static int adc__decode(const char *json, adc_strategy ***out, unsigned *nout, ch
                 snprintf(rp, sizeof rp, "%.200s.rules", sid);
                 if (rules->type != J_ARR) adc__rfail(&rd, rp, "must be an array");
                 else {
-                    adc__rule *nr = (adc__rule *)adc__alloc(sizeof(adc__rule) * (s->nrules + (unsigned)rules->count + 1));
-                    if (s->rules) { memcpy(nr, s->rules, sizeof(adc__rule) * s->nrules); ADC_FREE(s->rules); }
-                    s->rules = nr;
+                    adc__rule *nr = (adc__rule *)adc__alloc(sizeof(adc__rule) * (s->nrules + (unsigned)rules->count));
+                    if (!nr) adc__rfail(&rd, rp, "out of memory");
+                    else {
+                        if (s->rules) { memcpy(nr, s->rules, sizeof(adc__rule) * s->nrules); ADC_FREE(s->rules); }
+                        s->rules = nr;
+                    }
                     for (int j = 0; j < rules->count && !rd.failed; j++) {
                         const adc__json *ru = &rules->items[j];
                         snprintf(rp, sizeof rp, "%.200s.rules[%d]", sid, j);
@@ -1217,6 +1372,7 @@ static int adc__decode(const char *json, adc_strategy ***out, unsigned *nout, ch
                         char def[24];
                         snprintf(def, sizeof def, "#%u", s->nrules);
                         R->name = adc__strdup(nm && nm->type == J_STR ? nm->str : def);
+                        if (!R->name) { adc__rfail(&rd, rp, "out of memory"); break; }
                         s->nrules++;
                     }
                 }
@@ -1236,13 +1392,13 @@ static int adc__decode(const char *json, adc_strategy ***out, unsigned *nout, ch
         if (!ok || !remaining) break;
         if (!progressed) { adc__err(err, err_len, "Cyclic 'extends'"); ok = 0; }
     }
-    if (ok) {
-        for (int k = 0; k < n; k++) adc__list_add(out, nout, built[k]);
-    } else {
-        for (int k = 0; k < n; k++) if (state[k] == 2) adc_free(built[k]);
+    if (ok) { *out = built; *nout = (unsigned)n; }
+    else {
+        for (int k = 0; k < n && built && state; k++) if (state[k] == 2) adc_free(built[k]);
         if (default_id && *default_id) { ADC_FREE(*default_id); *default_id = NULL; }
+        ADC_FREE(built);
     }
-    ADC_FREE(built); ADC_FREE(state);
+    ADC_FREE(state);
     if (single_used) single.items = NULL;
     adc__jfree(&root);
     return ok;
@@ -1266,16 +1422,12 @@ static const char *const adc__builtin_json =
     "]}";
 
 static void adc__ensure_builtins(void) {
-    if (adc__builtins) return;
-    char err[128];
-    adc__builtins = (adc_strategy **)adc__alloc(sizeof(adc_strategy *)); /* non-NULL sentinel during decode */
-    adc__lookup_builtins_only = 1;
+    if (adc__builtins || adc__lookup_builtins_only) return;
     adc_strategy **list = NULL;
     unsigned n = 0;
-    adc__decode(adc__builtin_json, &list, &n, NULL, err, sizeof err);
+    adc__lookup_builtins_only = 1; /* also stops the recursion through adc_get */
+    if (adc__decode(adc__builtin_json, &list, &n, NULL, NULL, 0)) { adc__builtins = list; adc__nbuiltins = n; }
     adc__lookup_builtins_only = 0;
-    ADC_FREE(adc__builtins);
-    adc__builtins = list; adc__nbuiltins = n;
 }
 
 int adc_load_json(const char *json, char *err, size_t err_len) {
@@ -1290,7 +1442,13 @@ int adc_load_json(const char *json, char *err, size_t err_len) {
         if (!d) d = adc_get(def);
         if (!d) { char m[160]; snprintf(m, sizeof m, "No scaling strategy '%s'", def); adc__err(err, err_len, m); for (unsigned k = 0; k < n; k++) adc_free(list[k]); ADC_FREE(list); ADC_FREE(def); return 0; }
     }
-    for (unsigned k = 0; k < n; k++) adc_register(list[k]);
+    if (n && !adc__list_grow(&adc__reg, adc__nreg, n)) {
+        adc__err(err, err_len, "out of memory");
+        for (unsigned k = 0; k < n; k++) adc_free(list[k]);
+        ADC_FREE(list); ADC_FREE(def);
+        return 0;
+    }
+    for (unsigned k = 0; k < n; k++) adc__list_add(adc__reg, &adc__nreg, list[k]);
     if (d) adc__default_strategy = d;
     ADC_FREE(list);
     if (def) ADC_FREE(def);
@@ -1303,7 +1461,7 @@ adc_strategy *adc_decode_strategy(const char *json, char *err, size_t err_len) {
     unsigned n = 0;
     if (!json || !adc__decode(json, &list, &n, NULL, err, err_len) || !n) { ADC_FREE(list); return NULL; }
     adc_strategy *s = list[0];
-    for (unsigned k = 1; k < n; k++) adc_free(list[k]);
+    for (unsigned k = n - 1; k > 0; k--) { list[k]->next = s->kin; s->kin = list[k]; } /* s may extend them */
     ADC_FREE(list);
     return s;
 }
@@ -1314,23 +1472,26 @@ adc_strategy *adc_formula(const char *text, char *err, size_t err_len) {
     if (!e) return NULL;
     size_t n = strlen(text) + 9;
     char *id = (char *)adc__alloc(n);
-    snprintf(id, n, "formula:%s", text);
-    adc_strategy *s = adc__new(id);
-    ADC_FREE(id);
-    adc__own_expr(s, e);
+    adc_strategy *s = NULL;
+    if (id) { snprintf(id, n, "formula:%s", text); s = adc__new(id); ADC_FREE(id); }
+    if (!s) adc__expr_free(e);
+    else if (!adc__own_expr(s, e)) { adc_free(s); s = NULL; }
+    if (!s) { adc__err(err, err_len, "out of memory"); return NULL; }
     s->cfg.xf_kind = 1; s->cfg.xf = e;
     adc__finish(s);
-    if (adc__nformulas < 256) adc__list_add(&adc__formulas, &adc__nformulas, s);
+    if (adc__nformulas < 256 && adc__list_grow(&adc__formulas, adc__nformulas, 1)) adc__list_add(adc__formulas, &adc__nformulas, s);
+    else { s->next = adc__replaced; adc__replaced = s; } /* not shared, but still freed by adc_reset */
     return s;
 }
 adc_strategy *adc_custom_factor(const char *id, adc_factor_fn fn, void *user) {
     static unsigned seq;
     char buf[32];
     if (!id) { snprintf(buf, sizeof buf, "scale#%u", ++seq); id = buf; }
-    adc_strategy *s = adc__new(id);
+    adc_strategy *s = adc__blank(id) ? NULL : adc__new(id);
+    if (!s) return NULL;
     adc__curve *c = (adc__curve *)adc__alloc(sizeof *c);
+    if (!adc__own_curve(s, c)) { adc_free(s); return NULL; }
     c->kind = C_CODE; c->fn = fn; c->user = user;
-    adc__own_curve(s, c);
     s->cfg.curve = c;
     adc__finish(s);
     return s;
@@ -1339,7 +1500,8 @@ adc_strategy *adc_custom_formula(const char *id, adc_formula_fn fn, void *user) 
     static unsigned seq;
     char buf[32];
     if (!id) { snprintf(buf, sizeof buf, "formula#%u", ++seq); id = buf; }
-    adc_strategy *s = adc__new(id);
+    adc_strategy *s = adc__blank(id) ? NULL : adc__new(id);
+    if (!s) return NULL;
     s->cfg.xf_kind = 2; s->cfg.xf_fn = fn; s->cfg.xf_user = user;
     adc__finish(s);
     return s;
@@ -1350,6 +1512,7 @@ void adc_reset(void) {
     /* registered strategies may be parents of others: free all together */
     for (unsigned k = 0; k < adc__nreg; k++) adc_free(adc__reg[k]);
     ADC_FREE(adc__reg); adc__reg = NULL; adc__nreg = 0;
+    adc_free(adc__replaced); adc__replaced = NULL;
     adc__default_strategy = NULL;
 }
 

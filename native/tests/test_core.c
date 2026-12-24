@@ -19,6 +19,68 @@ static void near(double got, double want, double rel, const char *what, int a, i
     if (d > rel * (s > 1 ? s : 1)) { if (fails < 20) printf("FAIL %s [%d,%d]: got %.9g want %.9g\n", what, a, b, got, want); fails++; }
 }
 static double fabs_(double x) { return x < 0 ? -x : x; }
+#define CHECK(c) do { checks++; if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
+
+static int below(ad_real v, void *limit) { return v <= *(ad_real *)limit; }
+
+static void resize(void) {
+    /* lo, hi, step → count, last */
+    static const struct { double lo, hi, step; int count; double last; } R[] = {
+        {12, 20, 1, 9, 20}, {12, 20, 3, 4, 20}, {20, 12, 2, 5, 20}, {12, 20, 0, 1, 12}, {12, 20, -1, 1, 12},
+        {16, 16, 1, 1, 16}, {8, 96, 0.5, 177, 96}, {5, 6, 10, 2, 6}, {0, 4095, 1, 4096, 4095}, {0, 4094.5, 1, 4096, 4094.5},
+        {0, 4095.5, 1, 4096, 4095}, {0, 6000, 1, 4096, 4095}, {0, 1e20, 1e-10, 4096, 4095e-10},
+    };
+    ad_real out, limit;
+    for (size_t i = 0; i < sizeof R / sizeof R[0]; i++) {
+        const ad_resize_range r = ad_resize_steps((ad_real)R[i].lo, (ad_real)R[i].hi, (ad_real)R[i].step);
+        CHECK(r.count == R[i].count);
+        near(ad_resize_at(&r, r.count - 1), R[i].last, 1e-6, "resize last", (int)i, 0);
+        for (int k = 1; k < r.count; k++) if (!(ad_resize_at(&r, k) > ad_resize_at(&r, k - 1))) { CHECK(!"candidates grow"); break; }
+        /* the search agrees with trying every candidate */
+        for (int k = -1; k <= r.count; k += r.count > 200 ? 97 : 1) {
+            limit = k < 0 ? r.lo - 1 : ad_resize_at(&r, k < r.count ? k : r.count - 1) + (k < r.count ? 0 : 1);
+            const int found = ad_resize_search((ad_real)R[i].lo, (ad_real)R[i].hi, (ad_real)R[i].step, below, &limit, &out);
+            CHECK(found == (k >= 0) && out == (k < 0 ? 0 : ad_resize_at(&r, k < r.count ? k : r.count - 1)));
+        }
+    }
+    limit = 1;
+    CHECK(ad_resize_fit(20, 12, 1, below, &limit) == 12); /* nothing fits: the smaller end */
+    limit = 6000;
+    CHECK(ad_resize_fit(0, 6000, 1, below, &limit) == 4095);
+}
+
+static void physical(void) {
+    ad_input in; ad_input_default(&in);
+    in.width = 360; in.height = 800; in.density = (ad_real)2.75; in.dpi = 440; in.font_scale = (ad_real)1.25;
+    ad_metrics m; ad_metrics_init(&m, &in);
+    near(ad_mm(&m, 25), 25 / 25.4 * 160, 1e-6, "mm", 0, 0);
+    near(ad_cm(&m, 2.5), 25 / 25.4 * 160, 1e-6, "cm", 0, 0);
+    near(ad_mm_px(&m, 25), 25 / 25.4 * 440, 1e-6, "mm_px", 0, 0);
+    near(ad_cm_px(&m, 2.5), 25 / 25.4 * 440, 1e-6, "cm_px", 0, 0);
+    near(ad_inch_px(&m, 2), 880, 1e-6, "inch_px", 0, 0);
+    near(ad_mm_sp(&m, 25) * m.in.font_scale, ad_mm(&m, 25), 1e-6, "mm_sp", 0, 0);
+    near(ad_cm_sp(&m, 2.5) * m.in.font_scale, ad_cm(&m, 2.5), 1e-6, "cm_sp", 0, 0);
+    near(ad_inch_sp(&m, 1), 128, 1e-6, "inch_sp", 0, 0);
+    near(ad_radius_from_diameter(100), 50, 1e-6, "radius d", 0, 0);
+    near(ad_radius_from_circumference(100), 15.915494309, 1e-6, "radius c", 0, 0);
+}
+
+static void inputs(void) {
+    ad_input a; ad_input_default(&a);
+    a.width = 800; a.height = 480; a.multi_window = 7;
+    ad_metrics m; ad_metrics_init(&m, &a);
+    ad_input_sanitize(&a);
+    CHECK(ad_input_same(&a, &m.in) && a.orientation == AD_ORIENT_LANDSCAPE && a.smallest_width == 480 && a.multi_window == 1);
+    a.ui_mode = AD_UI_CAR;
+    CHECK(!ad_input_same(&a, &m.in));
+#ifdef AD_FIXED_POINT
+    { /* logarithmic is negative below 24.6 dp: the table rounds to the nearest there too */
+        ad_metrics_make(&m, 16, 16, 1, 1);
+        const double want = (double)m.table[AD_LOGARITHMIC][0] * 65536.0;
+        CHECK(want < 0 && fabs_(m.qtable[AD_LOGARITHMIC][0] - want) <= 0.5);
+    }
+#endif
+}
 
 int main(void) {
     for (int c = 0; c < AD_GOLDEN_CASES; c++) {
@@ -75,6 +137,9 @@ int main(void) {
         ad_metrics z; ad_metrics_init(&z, &in);
         if (z.in.width != 0 || z.in.density != 1 || fabs_(ad_sdp(&z, 10) - 10) > 1e-5) { printf("FAIL sanitise\n"); fails++; }
     }
+    resize();
+    physical();
+    inputs();
     printf("%s: %d checks, %d failures\n",
 #if defined(AD_FIXED_POINT)
            "fixed"

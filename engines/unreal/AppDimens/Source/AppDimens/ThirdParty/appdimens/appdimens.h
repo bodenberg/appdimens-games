@@ -10,7 +10,7 @@
  *     (12 strategies × 11 axis variants × 4 flag combos = 528 values, ~2 KiB float).
  *   - The hot path is ONE load + ONE multiply: ad_dp(m, AD_SCALED, AD_SLOT_S, v).
  *   - No allocation, no global state, no locks. Thread-safe by construction (publish a
- *     new snapshot and swap a pointer; see ad_live in appdimens_live.h if you need it).
+ *     new snapshot and swap a pointer).
  *
  * Configuration macros (define before including):
  *   AD_USE_DOUBLE      ad_real = double (default float, the family's IEEE-754 binary32)
@@ -161,8 +161,8 @@ AD_FN double ad__logd(double x) {
     int e = 0;
     while (x > 1.4142135623730951) { x *= 0.5; e++; }
     while (x < 0.7071067811865476) { x *= 2.0; e--; }
-    double t = (x - 1.0) / (x + 1.0), t2 = t * t, s = 0.0, p = t;
-    for (int k = 1; k < 40; k += 2) { s += p / k; p *= t2; }
+    double t = (x - 1.0) / (x + 1.0), t2 = t * t, s = 0.0, p = t; /* |t| ≤ 0.172: 12 terms reach double precision */
+    for (int k = 1; k < 24; k += 2) { s += p / k; p *= t2; }
     return 2.0 * s + e * 0.6931471805599453;
 }
 AD_FN double ad__expd(double x) {
@@ -170,14 +170,15 @@ AD_FN double ad__expd(double x) {
     if (x > 709.0) return 1.0e308;
     int k = (int)(x / 0.6931471805599453 + (x >= 0 ? 0.5 : -0.5));
     double r = x - k * 0.6931471805599453, s = 1.0, t = 1.0;
-    for (int n = 1; n < 24; n++) { t *= r / n; s += t; }
+    for (int n = 1; n < 16; n++) { t *= r / n; s += t; } /* |r| ≤ 0.347 */
     while (k > 0) { s *= 2.0; k--; }
     while (k < 0) { s *= 0.5; k++; }
     return s;
 }
 AD_FN double ad__sqrtd(double x) {
     if (!(x > 0.0)) return 0.0;
-    double r = x > 1.0 ? x : 1.0;
+    double r = 1.0;
+    while (r * r < x) r *= 2.0;
     for (int i = 0; i < 64; i++) { double n = 0.5 * (r + x / r); if (n == r) break; r = n; }
     return r;
 }
@@ -288,20 +289,40 @@ AD_FN ad_real ad_compute_factor(const ad_metrics *m, ad_strategy s, ad_qualifier
     return ad_compute_factor_k(m, s, q, inv, ignore_mw, aspect, AD_SENSITIVITY_DEFAULT);
 }
 
-/** Builds a snapshot (sanitises inputs, precomputes every table). ~1–3 µs on desktop CPUs. */
+/** Replaces invalid or automatic (0) inputs by the values a snapshot stores in `ad_metrics.in`. */
+AD_FN void ad_input_sanitize(ad_input *in) {
+    if (!ad__finite_pos(in->width)) in->width = AD_R(0.0);
+    if (!ad__finite_pos(in->height)) in->height = AD_R(0.0);
+    if (!ad__finite_pos(in->density)) in->density = AD_R(1.0);
+    if (!ad__finite_pos(in->font_scale)) in->font_scale = AD_R(1.0);
+    if (!ad__finite_pos(in->dpi)) in->dpi = AD_DENSITY_DPI_BASE * in->density;
+    if (!ad__finite_pos(in->smallest_width)) in->smallest_width = in->width < in->height ? in->width : in->height;
+    if (in->orientation == AD_ORIENT_AUTO && (in->width > 0 || in->height > 0))
+        in->orientation = in->width > in->height ? AD_ORIENT_LANDSCAPE : AD_ORIENT_PORTRAIT;
+    in->multi_window = in->multi_window ? 1 : 0;
+}
+
+/** Compares two sanitised inputs: equal inputs give equal snapshots, so the rebuild can be skipped. */
+AD_FN int ad_input_same(const ad_input *x, const ad_input *y) {
+    return x->width == y->width && x->height == y->height && x->smallest_width == y->smallest_width &&
+           x->density == y->density && x->font_scale == y->font_scale && x->dpi == y->dpi &&
+           x->orientation == y->orientation && x->ui_mode == y->ui_mode && x->multi_window == y->multi_window;
+}
+
+#ifdef AD_FIXED_POINT
+AD_FN int32_t ad__q16(ad_real v) {
+    double f = (double)v * 65536.0; /* negative for logarithmic below 24.6 dp */
+    f += f >= 0 ? 0.5 : -0.5;
+    return f > 2147483647.0 ? 2147483647 : (int32_t)f;
+}
+#endif
+
+/** Builds a snapshot (sanitises inputs, precomputes every table). Under 1 µs on desktop CPUs. */
 AD_FN void ad_metrics_init(ad_metrics *m, const ad_input *input) {
     ad_input in = *input;
-    if (!ad__finite_pos(in.width)) in.width = AD_R(0.0);
-    if (!ad__finite_pos(in.height)) in.height = AD_R(0.0);
-    if (!ad__finite_pos(in.density)) in.density = AD_R(1.0);
-    if (!ad__finite_pos(in.font_scale)) in.font_scale = AD_R(1.0);
-    if (!ad__finite_pos(in.dpi)) in.dpi = AD_DENSITY_DPI_BASE * in.density;
+    ad_input_sanitize(&in);
     m->min_dim = in.width < in.height ? in.width : in.height;
     m->max_dim = in.width < in.height ? in.height : in.width;
-    if (!ad__finite_pos(in.smallest_width)) in.smallest_width = m->min_dim;
-    if (in.orientation == AD_ORIENT_AUTO && (in.width > 0 || in.height > 0))
-        in.orientation = in.width > in.height ? AD_ORIENT_LANDSCAPE : AD_ORIENT_PORTRAIT;
-    in.multi_window = in.multi_window ? 1 : 0;
     m->in = in;
     m->is_landscape = in.orientation == AD_ORIENT_LANDSCAPE;
     m->is_portrait = in.orientation == AD_ORIENT_PORTRAIT;
@@ -320,26 +341,38 @@ AD_FN void ad_metrics_init(ad_metrics *m, const ad_input *input) {
     m->perimeter_scale = (m->min_dim + m->max_dim) / AD_BASE_PERIMETER_DP;
     m->logarithmic_scale = ad_logarithmic_scale_for(m->sw);
     m->generation = 0;
+    /* The 11 variants read only three axes, so log and pow run once per axis and not once per slot. */
     for (int s = 0; s < AD_STRATEGY_COUNT; s++) {
+        const int axes = ad__axis_free((ad_strategy)s) ? 1 : 3;
+        ad_real plain[3], ar[3];
+#ifdef AD_FIXED_POINT
+        int32_t qplain[3], qar[3];
+#endif
+        for (int q = 0; q < axes; q++) {
+            plain[q] = ad_compute_factor(m, (ad_strategy)s, (ad_qualifier)q, AD_INV_DEFAULT, 0, 0);
+            ar[q] = ad__linear_ar((ad_strategy)s) ? ad_compute_factor(m, (ad_strategy)s, (ad_qualifier)q, AD_INV_DEFAULT, 0, 1)
+                                                  : plain[q] * m->ar_mul;
+#ifdef AD_FIXED_POINT
+            qplain[q] = ad__q16(plain[q]);
+            qar[q] = ad__q16(ar[q]);
+#endif
+        }
         for (int v = 0; v < AD_VARIANT_COUNT; v++) {
-            const ad_qualifier q = (ad_qualifier)ad__variant_q[v];
-            const ad_inverter inv = (ad_inverter)ad__variant_inv[v];
-            const ad_real plain = ad_compute_factor(m, (ad_strategy)s, q, inv, 0, 0);
-            const ad_real ar = ad_compute_factor(m, (ad_strategy)s, q, inv, 0, 1);
+            const int q = axes == 1 ? 0 : (int)ad_effective_qualifier((ad_qualifier)ad__variant_q[v], (ad_inverter)ad__variant_inv[v],
+                                                                      m->is_landscape, m->is_portrait);
             ad_real *t = &m->table[s][v * 4];
-            t[0] = plain;
-            t[1] = ar;
-            t[2] = in.multi_window ? AD_R(1.0) : plain;
-            t[3] = in.multi_window ? AD_R(1.0) : ar;
+            t[0] = plain[q];
+            t[1] = ar[q];
+            t[2] = in.multi_window ? AD_R(1.0) : plain[q];
+            t[3] = in.multi_window ? AD_R(1.0) : ar[q];
+#ifdef AD_FIXED_POINT
+            m->qtable[s][v * 4] = qplain[q];
+            m->qtable[s][v * 4 + 1] = qar[q];
+            m->qtable[s][v * 4 + 2] = in.multi_window ? 65536 : qplain[q];
+            m->qtable[s][v * 4 + 3] = in.multi_window ? 65536 : qar[q];
+#endif
         }
     }
-#ifdef AD_FIXED_POINT
-    for (int s = 0; s < AD_STRATEGY_COUNT; s++)
-        for (int i = 0; i < AD_SLOT_COUNT; i++) {
-            double f = (double)m->table[s][i] * 65536.0 + 0.5;
-            m->qtable[s][i] = f > 2147483647.0 ? 2147483647 : (int32_t)f;
-        }
-#endif
 }
 
 /** Convenience: build from logical size + density (orientation AUTO, no multi-window). */
@@ -352,10 +385,7 @@ AD_FN void ad_metrics_make(ad_metrics *m, ad_real width, ad_real height, ad_real
 
 /** Compares the inputs of two snapshots (skip republishing identical snapshots). */
 AD_FN int ad_metrics_same(const ad_metrics *a, const ad_metrics *b) {
-    const ad_input *x = &a->in, *y = &b->in;
-    return x->width == y->width && x->height == y->height && x->smallest_width == y->smallest_width &&
-           x->density == y->density && x->font_scale == y->font_scale && x->dpi == y->dpi &&
-           x->orientation == y->orientation && x->ui_mode == y->ui_mode && x->multi_window == y->multi_window;
+    return ad_input_same(&a->in, &b->in);
 }
 
 /* ── Hot path ───────────────────────────────────────────────────────────────────── */
@@ -397,7 +427,17 @@ AD_INLINE ad_real ad_space_sw(const ad_metrics *m, ad_real p) { return p * AD_R(
 AD_INLINE ad_real ad_inch(const ad_metrics *m, ad_real v) { return v * m->in.dpi / m->in.density; }
 AD_INLINE ad_real ad_mm(const ad_metrics *m, ad_real v) { return ad_inch(m, v / AD_MM_PER_INCH); }
 AD_INLINE ad_real ad_cm(const ad_metrics *m, ad_real v) { return ad_inch(m, v * AD_R(10.0) / AD_MM_PER_INCH); }
+AD_INLINE ad_real ad_inch_px(const ad_metrics *m, ad_real v) { return v * m->in.dpi; }
 AD_INLINE ad_real ad_mm_px(const ad_metrics *m, ad_real v) { return v / AD_MM_PER_INCH * m->in.dpi; }
+AD_INLINE ad_real ad_cm_px(const ad_metrics *m, ad_real v) { return v * AD_R(10.0) / AD_MM_PER_INCH * m->in.dpi; }
+/* Text of a physical size, for a toolkit that multiplies text by the user's font scale itself: the
+ * scale is divided out, so the drawn text keeps the size. Where nothing multiplies, use ad_mm(). */
+AD_INLINE ad_real ad_inch_sp(const ad_metrics *m, ad_real v) { return ad_inch(m, v) / m->in.font_scale; }
+AD_INLINE ad_real ad_mm_sp(const ad_metrics *m, ad_real v) { return ad_mm(m, v) / m->in.font_scale; }
+AD_INLINE ad_real ad_cm_sp(const ad_metrics *m, ad_real v) { return ad_cm(m, v) / m->in.font_scale; }
+/* Corner radius from the circle's diameter or circumference, in the unit of `v`: ad_radius_from_diameter(ad_mm(m, 10)). */
+AD_INLINE ad_real ad_radius_from_diameter(ad_real v) { return v * AD_R(0.5); }
+AD_INLINE ad_real ad_radius_from_circumference(ad_real v) { return v / AD_R(6.283185307179586); }
 
 /* ── Named shortcuts: ad_<prefix><axis><kind>[_a|_i|_ia][_px](m, v) ──────────────
  * e.g. ad_sdp, ad_hdp_a, ad_assp, ad_ftsdp_px, ad_logwem_ia. Inverter variants:
@@ -554,27 +594,63 @@ AD_INLINE int ad_dimen(const ad_metrics *m, const char *s, ad_real *out) {
 }
 
 /* ── Resize (largest step that fits, O(log n)) ──────────────────────────────────── */
+#define AD_RESIZE_MAX_STEPS 4096
+
+/** Candidates lo, lo + step, …, hi. `hi` is always one of them, unless it lies beyond AD_RESIZE_MAX_STEPS. */
+typedef struct ad_resize_range {
+    ad_real lo, hi, step;
+    int count;       /* 1 … AD_RESIZE_MAX_STEPS */
+    int ends_at_hi;  /* the last candidate is hi itself, off the grid of `step` */
+} ad_resize_range;
+
+/** A reversed range is swapped; step ≤ 0 gives only the smaller end. */
+AD_FN ad_resize_range ad_resize_steps(ad_real lo, ad_real hi, ad_real step) {
+    ad_resize_range r;
+    r.lo = hi < lo ? hi : lo;
+    r.hi = hi < lo ? lo : hi;
+    r.step = step;
+    r.count = 1;
+    r.ends_at_hi = 0;
+    if (step > AD_R(0.0)) {
+        const ad_real whole = (r.hi - r.lo) / step + AD_R(1e-4);
+        /* compared before the cast: a huge or non-finite quotient does not fit an int */
+        if (whole >= (ad_real)(AD_RESIZE_MAX_STEPS - 1)) r.count = AD_RESIZE_MAX_STEPS;
+        else if (whole >= AD_R(0.0)) {
+            r.count = (int)whole + 1;
+            if (r.lo + (ad_real)(r.count - 1) * step < r.hi - step * AD_R(1e-4)) { r.count++; r.ends_at_hi = 1; }
+        }
+    }
+    return r;
+}
+
+/** Candidate `i`, 0 ≤ i < count. */
+AD_FN ad_real ad_resize_at(const ad_resize_range *r, int i) {
+    if (i <= 0) return r->lo;
+    if (r->ends_at_hi && i >= r->count - 1) return r->hi;
+    const ad_real v = r->lo + (ad_real)i * r->step;
+    return v > r->hi ? r->hi : v;
+}
+
 typedef int (*ad_fits_fn)(ad_real candidate, void *user);
 
-/** Largest value in {lo, lo+step, …, hi} (hi always included) where fits() is true; lo if none. */
-AD_FN ad_real ad_resize_fit(ad_real lo, ad_real hi, ad_real step, ad_fits_fn fits, void *user) {
-    if (hi < lo) { ad_real t = lo; lo = hi; hi = t; }
-    if (!(step > AD_R(0.0))) return lo;
-    long count = (long)((hi - lo) / step + AD_R(1e-4)) + 1;
-    if (count > 4096) count = 4096;
-    const int extra = (lo + (ad_real)(count - 1) * step) < hi - step * AD_R(1e-4);
-    const long n = count + extra;
-    long left = 0, right = n - 1;
-    ad_real best = lo;
-    int found = 0;
+/** Writes the largest candidate where fits() is true to *out and returns 1; returns 0 (and *out = 0) if none fits. */
+AD_FN int ad_resize_search(ad_real lo, ad_real hi, ad_real step, ad_fits_fn fits, void *user, ad_real *out) {
+    const ad_resize_range r = ad_resize_steps(lo, hi, step);
+    int left = 0, right = r.count - 1, found = 0;
+    *out = AD_R(0.0);
     while (left <= right) {
-        const long mid = (left + right) / 2;
-        ad_real c = (mid == n - 1 && extra) ? hi : lo + (ad_real)mid * step;
-        if (c > hi) c = hi;
-        if (fits(c, user)) { best = c; found = 1; left = mid + 1; }
+        const int mid = (left + right) / 2;
+        const ad_real c = ad_resize_at(&r, mid);
+        if (fits(c, user)) { *out = c; found = 1; left = mid + 1; }
         else right = mid - 1;
     }
-    return found ? best : lo;
+    return found;
+}
+
+/** Same search, but returns the smaller end of the range when nothing fits. */
+AD_FN ad_real ad_resize_fit(ad_real lo, ad_real hi, ad_real step, ad_fits_fn fits, void *user) {
+    ad_real best;
+    return ad_resize_search(lo, hi, step, fits, user, &best) ? best : (hi < lo ? hi : lo);
 }
 
 /* ── Facilitators ───────────────────────────────────────────────────────────────── */
