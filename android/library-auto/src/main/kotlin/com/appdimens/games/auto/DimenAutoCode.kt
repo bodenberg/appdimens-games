@@ -2,59 +2,61 @@ package com.appdimens.games.auto
 
 import android.content.Context
 import com.appdimens.games.common.DpQualifier
-import com.appdimens.games.core.GameMetrics
 import com.appdimens.games.core.GameScreen
 import com.appdimens.games.math.GameMath
 
 /**
  * [EN] Auto strategy — code-side extensions (`asdp`/`ahdp`/`awdp` + `a` AR,
- * `i` resize-invariant, `ia`). Values read the live [GameScreen] snapshot and adjust
- * automatically on window resize; `i` variants stay anchored to the frozen fullscreen
- * reference.
+ * `i` resize-invariant, `ia`). Results are **pixels**, like the core `sdp` family and
+ * appdimens-dynamic; the `Px` names are kept as synonyms. For dp use
+ * `GameMath.calculateAutoDp(value, GameScreen.metrics())`. Values read the live [GameScreen]
+ * snapshot and adjust automatically on window resize; `i` variants stay anchored to the
+ * frozen fullscreen reference.
  *
- * [PT] Estratégia Auto — extensões fora do Compose. Os valores leem o snapshot vivo
- * e se ajustam no redimensionamento; variantes `i` permanecem na referência fullscreen.
+ * [PT] Estratégia Auto — extensões fora do Compose. O resultado é em **pixels**, como na
+ * família `sdp` do core e no appdimens-dynamic; os nomes `Px` são mantidos como sinônimos.
+ * Para dp use `GameMath.calculateAutoDp(valor, GameScreen.metrics())`. Os valores leem o
+ * snapshot vivo e se ajustam no redimensionamento; variantes `i` permanecem na referência
+ * fullscreen.
  */
-private fun metrics(inv: Boolean): GameMetrics =
-    if (inv) GameScreen.invariantMetrics() else GameScreen.metrics()
-
-/** Auto: scaled dp by smallest width (linear ≤480 then log). */
-fun Float.asdp(context: Context?): Float =
-    GameMath.calculateAutoDp(this, metrics(false))
-
-/** AR-aware variant (`a`). */
-fun Float.asdpa(context: Context?): Float =
-    GameMath.calculateAutoDp(this, metrics(false), applyAspectRatio = true)
-
-/** Resize-invariant variant (`i`). */
-fun Float.asdpi(context: Context?): Float {
-    val m = metrics(true)
-    return if (!m.isFullscreen) this else GameMath.calculateAutoDp(this, m)
+private fun livePx(base: Float, ar: Boolean = false, q: DpQualifier = DpQualifier.SMALL_WIDTH): Float {
+    val m = GameScreen.metrics()
+    return GameMath.toPx(GameMath.calculateAutoDp(base, m, applyAspectRatio = ar, qualifier = q), m)
 }
 
-/** Invariant + AR (`ia`). */
-fun Float.asdpia(context: Context?): Float {
-    val m = metrics(true)
-    return if (!m.isFullscreen) this else GameMath.calculateAutoDp(this, m, applyAspectRatio = true)
+/** `i` variants: same reference as the core `sdpi` ([GameScreen.invariantMetrics]), in px. */
+private fun invariantPx(base: Float, ar: Boolean): Float {
+    val m = GameScreen.invariantMetrics()
+    val dp = if (!m.isFullscreen) base else GameMath.calculateAutoDp(base, m, applyAspectRatio = ar)
+    return GameMath.toPx(dp, m)
 }
 
-/** Pixels. */
-fun Float.asdpPx(context: Context?): Float =
-    GameMath.toPx(GameMath.calculateAutoDp(this, metrics(false)), metrics(false))
+/** Auto: scaled by smallest width (linear ≤480 then log), in px. */
+fun Float.asdp(context: Context?): Float = livePx(this)
 
-/** Height-axis variant. */
-fun Float.ahdp(context: Context?): Float =
-    GameMath.calculateAutoDp(this, metrics(false), qualifier = DpQualifier.HEIGHT)
+/** AR-aware variant (`a`), in px. */
+fun Float.asdpa(context: Context?): Float = livePx(this, ar = true)
 
-fun Float.ahdpPx(context: Context?): Float =
-    GameMath.toPx(GameMath.calculateAutoDp(this, metrics(false), qualifier = DpQualifier.HEIGHT), metrics(false))
+/** Resize-invariant variant (`i`), in px. */
+fun Float.asdpi(context: Context?): Float = invariantPx(this, ar = false)
 
-/** Width-axis variant. */
-fun Float.awdp(context: Context?): Float =
-    GameMath.calculateAutoDp(this, metrics(false), qualifier = DpQualifier.WIDTH)
+/** Invariant + AR (`ia`), in px. */
+fun Float.asdpia(context: Context?): Float = invariantPx(this, ar = true)
 
-fun Float.awdpPx(context: Context?): Float =
-    GameMath.toPx(GameMath.calculateAutoDp(this, metrics(false), qualifier = DpQualifier.WIDTH), metrics(false))
+/** Synonym of [asdp]. */
+fun Float.asdpPx(context: Context?): Float = asdp(context)
+
+/** Height-axis variant, in px. */
+fun Float.ahdp(context: Context?): Float = livePx(this, q = DpQualifier.HEIGHT)
+
+/** Synonym of [ahdp]. */
+fun Float.ahdpPx(context: Context?): Float = ahdp(context)
+
+/** Width-axis variant, in px. */
+fun Float.awdp(context: Context?): Float = livePx(this, q = DpQualifier.WIDTH)
+
+/** Synonym of [awdp]. */
+fun Float.awdpPx(context: Context?): Float = awdp(context)
 
 /** Int receivers. */
 fun Int.asdp(context: Context?): Float = toFloat().asdp(context)

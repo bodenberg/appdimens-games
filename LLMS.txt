@@ -53,6 +53,7 @@ hdp/hdpa/hdpi(+Px) · wdp/wdpa/wdpi(+Px) · Text: Number.ssp/.sspi : TextUnit ·
 ## Satellite prefixes (code+compose, suffixes a/i/ia)
 psdp phdp pwdp + spaceW/Sw/H(i) · pwsdp · fsdp · asdp (gameplay ⭐) · dgsdp · flsdp · ftsdp ·
 isdp · logsdp · prsdp · dsdp
+Code side returns PX (asdp(ctx) == asdpPx(ctx); up to 3.2.0 it returned dp); Compose returns Dp. dp in code: GameMath.calculate*Dp(v, GameScreen.metrics())
 
 ## Resize semantics
 Default values auto-adjust on window resize via GameScreen live snapshot.

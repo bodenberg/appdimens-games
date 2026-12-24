@@ -123,7 +123,8 @@ See [CROSS-PLATFORM.md](DOCUMENTATION/CROSS-PLATFORM.md) · [UPSCALING.md](DOCUM
 
 ## 🤖 Android libraries (Compose · Kotlin · Java · NDK)
 
-The sections below document the Android Maven artifacts, which keep the same API as 3.2.0.
+The sections below document the Android Maven artifacts, which keep the same API as 3.2.0
+(one behavior change in the strategy modules: see [What's new in 3.3.0](#-whats-new-in-330)).
 
 ## 🤔 What is it? (30 seconds)
 
@@ -227,6 +228,9 @@ val px = 16f.toDynamicScaledPx(ctx)
 
 ### Strategy satellites — same prefixes as the family
 
+Like the core, the code side returns **px** (`64f.asdp(ctx)`, same value as `64f.asdpPx(ctx)`); Compose returns `Dp`.
+For dp in code use the kernel: `GameMath.calculateAutoDp(64f, GameScreen.metrics())`.
+
 | Strategy | Stems | Example |
 |---|---|---|
 | percent | `psdp/phdp/pwdp` + `spaceW/Sw/H` | `10.spaceW(ctx)` |
@@ -320,6 +324,11 @@ On-device comparison vs games-2.0.1 & dynamic-3.1.9: [`android/benchlab/`](andro
 - **Upscalers:** FSR 1/2/3, DLSS, XeSS, MetalFX, TSR, PSSR, SGSR presets → render size, mip bias, Halton jitter; dynamic resolution.
 - **Cameras:** Hor+/Vert-/hybrid FOV, ultrawide caps, 2D orthographic size, FOV-consistent sensitivity.
 - **HUD:** safe areas, TV overscan, ultrawide HUD band, minimum text/touch sizes; **LOD** helpers for open worlds.
+- **⚠️ Behavior change on Android (strategy modules):** `asdp(ctx)`, `psdp(ctx)`, `fsdp(ctx)`, `ftsdp(ctx)`… and their `a`/`i`/`ia`/height/width
+  variants now return **px**, as documented and like `sdp(ctx)` and appdimens-dynamic. Up to 3.2.0 they returned dp, so sizes
+  came out divided by the screen density. If your code multiplies the result by `density`, remove that multiplication; if you
+  need dp, call `GameMath.calculateAutoDp(value, GameScreen.metrics())` (or the kernel of your strategy). The `…Px` names
+  (`asdpPx`) and Compose are unchanged.
 - **Fixes:** the NDK snapshot publication no longer exposes a `thread_local` buffer that was overwritten in place (torn
   reads across threads); `render::ortho()` now produces correct OpenGL depth terms.
 

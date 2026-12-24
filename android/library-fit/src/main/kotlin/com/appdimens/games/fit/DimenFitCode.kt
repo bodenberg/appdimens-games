@@ -2,59 +2,61 @@ package com.appdimens.games.fit
 
 import android.content.Context
 import com.appdimens.games.common.DpQualifier
-import com.appdimens.games.core.GameMetrics
 import com.appdimens.games.core.GameScreen
 import com.appdimens.games.math.GameMath
 
 /**
  * [EN] Fit strategy — code-side extensions (`ftsdp`/`fthdp`/`ftwdp` + `a` AR,
- * `i` resize-invariant, `ia`). Values read the live [GameScreen] snapshot and adjust
- * automatically on window resize; `i` variants stay anchored to the frozen fullscreen
- * reference.
+ * `i` resize-invariant, `ia`). Results are **pixels**, like the core `sdp` family and
+ * appdimens-dynamic; the `Px` names are kept as synonyms. For dp use
+ * `GameMath.calculateFitDp(value, GameScreen.metrics())`. Values read the live [GameScreen]
+ * snapshot and adjust automatically on window resize; `i` variants stay anchored to the
+ * frozen fullscreen reference.
  *
- * [PT] Estratégia Fit — extensões fora do Compose. Os valores leem o snapshot vivo
- * e se ajustam no redimensionamento; variantes `i` permanecem na referência fullscreen.
+ * [PT] Estratégia Fit — extensões fora do Compose. O resultado é em **pixels**, como na
+ * família `sdp` do core e no appdimens-dynamic; os nomes `Px` são mantidos como sinônimos.
+ * Para dp use `GameMath.calculateFitDp(valor, GameScreen.metrics())`. Os valores leem o
+ * snapshot vivo e se ajustam no redimensionamento; variantes `i` permanecem na referência
+ * fullscreen.
  */
-private fun metrics(inv: Boolean): GameMetrics =
-    if (inv) GameScreen.invariantMetrics() else GameScreen.metrics()
-
-/** Fit: scaled dp by smallest width (letterbox min-ratio). */
-fun Float.ftsdp(context: Context?): Float =
-    GameMath.calculateFitDp(this, metrics(false))
-
-/** AR-aware variant (`a`). */
-fun Float.ftsdpa(context: Context?): Float =
-    GameMath.calculateFitDp(this, metrics(false), applyAspectRatio = true)
-
-/** Resize-invariant variant (`i`). */
-fun Float.ftsdpi(context: Context?): Float {
-    val m = metrics(true)
-    return if (!m.isFullscreen) this else GameMath.calculateFitDp(this, m)
+private fun livePx(base: Float, ar: Boolean = false, q: DpQualifier = DpQualifier.SMALL_WIDTH): Float {
+    val m = GameScreen.metrics()
+    return GameMath.toPx(GameMath.calculateFitDp(base, m, applyAspectRatio = ar, qualifier = q), m)
 }
 
-/** Invariant + AR (`ia`). */
-fun Float.ftsdpia(context: Context?): Float {
-    val m = metrics(true)
-    return if (!m.isFullscreen) this else GameMath.calculateFitDp(this, m, applyAspectRatio = true)
+/** `i` variants: same reference as the core `sdpi` ([GameScreen.invariantMetrics]), in px. */
+private fun invariantPx(base: Float, ar: Boolean): Float {
+    val m = GameScreen.invariantMetrics()
+    val dp = if (!m.isFullscreen) base else GameMath.calculateFitDp(base, m, applyAspectRatio = ar)
+    return GameMath.toPx(dp, m)
 }
 
-/** Pixels. */
-fun Float.ftsdpPx(context: Context?): Float =
-    GameMath.toPx(GameMath.calculateFitDp(this, metrics(false)), metrics(false))
+/** Fit: scaled by smallest width (letterbox min-ratio), in px. */
+fun Float.ftsdp(context: Context?): Float = livePx(this)
 
-/** Height-axis variant. */
-fun Float.fthdp(context: Context?): Float =
-    GameMath.calculateFitDp(this, metrics(false), qualifier = DpQualifier.HEIGHT)
+/** AR-aware variant (`a`), in px. */
+fun Float.ftsdpa(context: Context?): Float = livePx(this, ar = true)
 
-fun Float.fthdpPx(context: Context?): Float =
-    GameMath.toPx(GameMath.calculateFitDp(this, metrics(false), qualifier = DpQualifier.HEIGHT), metrics(false))
+/** Resize-invariant variant (`i`), in px. */
+fun Float.ftsdpi(context: Context?): Float = invariantPx(this, ar = false)
 
-/** Width-axis variant. */
-fun Float.ftwdp(context: Context?): Float =
-    GameMath.calculateFitDp(this, metrics(false), qualifier = DpQualifier.WIDTH)
+/** Invariant + AR (`ia`), in px. */
+fun Float.ftsdpia(context: Context?): Float = invariantPx(this, ar = true)
 
-fun Float.ftwdpPx(context: Context?): Float =
-    GameMath.toPx(GameMath.calculateFitDp(this, metrics(false), qualifier = DpQualifier.WIDTH), metrics(false))
+/** Synonym of [ftsdp]. */
+fun Float.ftsdpPx(context: Context?): Float = ftsdp(context)
+
+/** Height-axis variant, in px. */
+fun Float.fthdp(context: Context?): Float = livePx(this, q = DpQualifier.HEIGHT)
+
+/** Synonym of [fthdp]. */
+fun Float.fthdpPx(context: Context?): Float = fthdp(context)
+
+/** Width-axis variant, in px. */
+fun Float.ftwdp(context: Context?): Float = livePx(this, q = DpQualifier.WIDTH)
+
+/** Synonym of [ftwdp]. */
+fun Float.ftwdpPx(context: Context?): Float = ftwdp(context)
 
 /** Int receivers. */
 fun Int.ftsdp(context: Context?): Float = toFloat().ftsdp(context)

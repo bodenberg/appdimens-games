@@ -38,7 +38,8 @@ Never multiply by a factor by hand.
 
 1. **Family API only.** Extensions/stems/suffixes/facilitators are IDENTICAL to
    appdimens-dynamic 3.x / kmp 1.x. Never invent new stems.
-2. **Code side returns px; Compose side returns Dp/TextUnit.**
+2. **Code side returns px; Compose side returns Dp/TextUnit.** Includes the strategy modules since 3.3.0
+   (`asdp(ctx)` == `asdpPx(ctx)`; up to 3.2.0 the short names returned dp and only `…Px` returned px).
 3. **Auto-adjust is default.** Values follow window resizes. Suffix `i`
    (`ignoreMultiWindows`) = invariant: anchored to the frozen fullscreen snapshot.
    Suffix `a` = aspect-ratio refinement. `ia` = both.
