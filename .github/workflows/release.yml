@@ -2,13 +2,12 @@ name: Release
 
 on:
   push:
-    tags: ['3.2.0', 'v3.2.0']
+    tags: ['[0-9]+.[0-9]+.[0-9]+', 'v[0-9]+.[0-9]+.[0-9]+']
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing 3.2.0 (or v3.2.0) tag to publish
+        description: Existing tag to release, e.g. 3.3.0 or v3.3.0 (must match android/gradle.properties)
         required: true
-        default: '3.2.0'
 
 permissions:
   contents: write
@@ -20,7 +19,6 @@ concurrency:
 jobs:
   release:
     name: Build and publish GitHub release
-    if: github.event_name == 'push' || inputs.tag == '3.2.0' || inputs.tag == 'v3.2.0'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -40,11 +38,15 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           INPUT_TAG: ${{ inputs.tag }}
         run: |
-          test "$(sed -n 's/^VERSION_NAME=//p' android/gradle.properties)" = '3.2.0'
-          test "$(sed -n 's/^appdimens.version=//p' android/gradle.properties)" = '3.2.0'
+          version="$(sed -n 's/^appdimens.version=//p' android/gradle.properties)"
+          test -n "$version"
+          test "$(sed -n 's/^VERSION_NAME=//p' android/gradle.properties)" = "$version"
           release_tag="$GITHUB_REF_NAME"
           if [ "$EVENT_NAME" = 'workflow_dispatch' ]; then release_tag="$INPUT_TAG"; fi
-          test "$release_tag" = '3.2.0' || test "$release_tag" = 'v3.2.0'
+          if [ "$release_tag" != "$version" ] && [ "$release_tag" != "v$version" ]; then
+            echo "::error::Tag $release_tag does not match version $version in android/gradle.properties"
+            exit 1
+          fi
           echo "RELEASE_TAG=$release_tag" >> "$GITHUB_ENV"
       # Sem android-actions/setup-android nem sdkmanager: o cmdline-tools disponível no
       # runner (16.0) não lê mais o repositório remoto do SDK ("Failed to find package

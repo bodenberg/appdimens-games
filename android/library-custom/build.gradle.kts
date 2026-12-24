@@ -43,7 +43,7 @@ mavenPublishing {
     coordinates(
         "io.github.bodenberg",
         "appdimens-games-custom",
-        providers.gradleProperty("appdimens.version").orElse("3.2.0").get()
+        providers.gradleProperty("appdimens.version").orElse("3.3.0").get()
     )
     configure(AndroidSingleVariantLibrary())
     pom {
