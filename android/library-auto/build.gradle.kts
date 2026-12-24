@@ -23,6 +23,7 @@ dependencies {
     compileOnly(libs.androidx.compose.ui)
     // O compilador Compose exige o runtime também na compilação de testes
     testImplementation(libs.androidx.compose.runtime)
+    testImplementation(libs.junit)
 }
 
 kotlin {

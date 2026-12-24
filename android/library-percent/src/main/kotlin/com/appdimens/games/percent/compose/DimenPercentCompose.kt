@@ -2,7 +2,9 @@ package com.appdimens.games.percent.compose
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.appdimens.games.common.DpQualifier
 import com.appdimens.games.compose.LocalDimenMetrics
 import com.appdimens.games.math.GameMath
@@ -34,6 +36,9 @@ val Float.psdpa: Dp get() = compute(this, false, true).dp
 val Float.psdpi: Dp get() = compute(this, true, false).dp
 
 @get:Composable
+val Float.psdpia: Dp get() = compute(this, true, true).dp
+
+@get:Composable
 val Float.psdppx: Float get() = compute(this, false, false) * LocalDimenMetrics.current.density
 
 @get:Composable
@@ -44,3 +49,26 @@ val Float.pwdp: Dp get() = compute(this, false, false, DpQualifier.WIDTH).dp
 
 @get:Composable
 val Int.psdp: Dp get() = toFloat().psdp
+
+// ─── Text: same curve in sp (Compose applies the system font scale) ────────
+
+@get:Composable
+val Float.pssp: TextUnit get() = compute(this, false, false).sp
+
+@get:Composable
+val Float.psspa: TextUnit get() = compute(this, false, true).sp
+
+@get:Composable
+val Float.psspi: TextUnit get() = compute(this, true, false).sp
+
+@get:Composable
+val Float.psspia: TextUnit get() = compute(this, true, true).sp
+
+@get:Composable
+val Float.phsp: TextUnit get() = compute(this, false, false, DpQualifier.HEIGHT).sp
+
+@get:Composable
+val Float.pwsp: TextUnit get() = compute(this, false, false, DpQualifier.WIDTH).sp
+
+@get:Composable
+val Int.pssp: TextUnit get() = toFloat().pssp

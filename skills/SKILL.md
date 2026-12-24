@@ -38,7 +38,8 @@ Never multiply by a factor by hand.
 
 1. **Family API only.** Extensions/stems/suffixes/facilitators are IDENTICAL to
    appdimens-dynamic 3.x / kmp 1.x. Never invent new stems.
-2. **Code side returns px; Compose side returns Dp/TextUnit.**
+2. **Code side returns px; Compose side returns Dp/TextUnit.** Includes the strategy modules since 3.3.0
+   (`asdp(ctx)` == `asdpPx(ctx)`; up to 3.2.0 the short names returned dp and only `…Px` returned px).
 3. **Auto-adjust is default.** Values follow window resizes. Suffix `i`
    (`ignoreMultiWindows`) = invariant: anchored to the frozen fullscreen snapshot.
    Suffix `a` = aspect-ratio refinement. `ia` = both.
@@ -85,8 +86,8 @@ reintroduce the old min/max-dimension (orientation-agnostic) formula.
 | perimeter | prsdp… | prssp… | balanced |
 | density | dsdp… | dssp… | pixel-aligned |
 
-Suffixes append directly: `sdpa`, `sdpi`, `sdpia`; Px variants for code px needs:
-`sdpPx` etc. Inverters: `sdpPh/Lh/Pw/Lw`, `hdpLw/hdpPw`, `wdpLh/wdpPh`.
+Suffixes append directly: `sdpa`, `sdpi`, `sdpia`; code names already return px,
+Compose has `sdpPx` for px. Inverters: `sdpPh/Lh/Pw/Lw`, `hdpLw/hdpPw`, `wdpLh/wdpPh`.
 Facilitators: `sdpRotate/sdpMode/sdpQualifier/sdpScreen`. Builder: `16.scaledDp()
 .aspectRatio(true).screen(UiModeType.TELEVISION,32).qualifier(DpQualifier.SMALL_WIDTH,600,24).sdp(ctx)`.
 Java facade: `DimenSdp.sdp/sdpi/getDimensionInPx/getDimensionInDp/warmupCache()`.
@@ -115,10 +116,11 @@ field-compatible with VkViewport/D3D11_VIEWPORT; letterbox via
 Any formula change MUST pass `python3 tools/oracle.py` (30 cases) and the JVM
 tests with oracle-generated expectations (`cd android && ./gradlew testDebugUnitTest`; suites cover
 GameMath, GameCache, GameMetrics, GameScreen, GameWorld, code API, units, resize).
-Release (current: **3.2.0**): bump together `appdimens.version` (published coordinate)
+Release (current: **3.3.0**): bump together `appdimens.version` (published coordinate)
 and `VERSION_NAME` in `gradle.properties`, the `orElse("…")` fallbacks in every
-module `build.gradle.kts`, `versionName` of `sample`/`benchlab`, and the tag/version
-checks in `.github/workflows/release.yml` (tags are bare, e.g. `3.2.0`; `v3.2.0` also accepted). Constants are family-canonical:
+module `build.gradle.kts`, `versionName` of `sample`/`benchlab`. `.github/workflows/release.yml`
+checks that the tag matches `gradle.properties` (tags are bare, e.g. `3.3.0`; `v3.3.0` also accepted) and creates only the
+GitHub release; Maven Central is published separately. Constants are family-canonical:
 300/533/611.6305(literal)/833/1.78 — never "fix" 611.6305 to the true sqrt;
 parity beats pedantry (delta documented).
 

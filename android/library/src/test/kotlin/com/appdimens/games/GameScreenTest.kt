@@ -96,8 +96,9 @@ class GameScreenTest {
 
     @Test fun non_fullscreen_snapshot_is_not_frozen_as_anchor() {
         GameScreen.update(GameMetrics.of(200, 400, isFullscreen = false))
-        // never had a fullscreen anchor → DEFAULT reference
-        assertEquals(GameMetrics.DEFAULT, GameScreen.invariantMetrics())
+        // never had a fullscreen anchor → live window (keeps the real density and font scale)
+        assertEquals(GameScreen.metrics(), GameScreen.invariantMetrics())
+        assertFalse(GameScreen.invariantMetrics().isFullscreen)
     }
 
     @Test fun listeners_fire_on_update_and_can_unregister() {

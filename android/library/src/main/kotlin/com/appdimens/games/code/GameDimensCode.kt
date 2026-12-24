@@ -100,6 +100,33 @@ fun Int.wdpia(context: Context?): Float {
     return v.pxOf(m)
 }
 
+// ─── Float receivers (same values, fractional bases) ───────────────────────
+
+fun Float.sdp(context: Context?): Float = livePx { it.scale }
+fun Float.sdpa(context: Context?): Float = livePx { it.defaultScaledAspectRatioMultiplier }
+fun Float.sdpi(context: Context?): Float = invariantPx { it.scale }
+fun Float.sdpia(context: Context?): Float = invariantPx { it.defaultScaledAspectRatioMultiplier }
+
+fun Float.hdp(context: Context?): Float = livePx { it.screenHeightFactor }
+fun Float.hdpa(context: Context?): Float = livePx { it.screenHeightFactor * it.defaultAspectRatioMultiplier }
+fun Float.hdpi(context: Context?): Float = invariantPx { it.screenHeightFactor }
+fun Float.hdpia(context: Context?): Float = invariantPx { it.screenHeightFactor * it.defaultAspectRatioMultiplier }
+
+fun Float.wdp(context: Context?): Float = livePx { it.screenWidthFactor }
+fun Float.wdpa(context: Context?): Float = livePx { it.screenWidthFactor * it.defaultAspectRatioMultiplier }
+fun Float.wdpi(context: Context?): Float = invariantPx { it.screenWidthFactor }
+fun Float.wdpia(context: Context?): Float = invariantPx { it.screenWidthFactor * it.defaultAspectRatioMultiplier }
+
+private inline fun Float.livePx(factor: (GameMetrics) -> Float): Float {
+    val m = resolveMetrics(false)
+    return (this * factor(m)).pxOf(m)
+}
+
+private inline fun Float.invariantPx(factor: (GameMetrics) -> Float): Float {
+    val m = resolveMetrics(true)
+    return (if (isConstrained(m)) this else this * factor(m)).pxOf(m)
+}
+
 // ─── Inverters (family naming: sdpPh/Lh/Pw/Lw · hdpLw/hdpPw · wdpLh/wdpPh) ──
 
 /** SW→PH in portrait. */
