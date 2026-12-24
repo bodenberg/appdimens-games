@@ -46,4 +46,17 @@ class DimenPerimeterCodeTest {
         assertEquals(dp(anchor) * 2.75f, 48f.prsdpi(null), 1e-3f)
         assertEquals(dp(anchor, ar = true) * 2.75f, 48f.prsdpia(null), 1e-3f)
     }
+
+    @Test fun text_is_the_same_curve_times_font_scale() {
+        val m = GameMetrics.of(360, 800, densityDpi = 440, fontScale = 1.3f)
+        GameScreen.update(m)
+        assertEquals(dp(m) * 2.75f * 1.3f, 48f.prssp(null), 1e-3f)
+        assertEquals(dp(m, ar = true) * 2.75f * 1.3f, 48f.prsspa(null), 1e-3f)
+        assertEquals(dp(m, q = DpQualifier.HEIGHT) * 2.75f * 1.3f, 48f.prhsp(null), 1e-3f)
+        assertEquals(dp(m, q = DpQualifier.WIDTH) * 2.75f * 1.3f, 48f.prwsp(null), 1e-3f)
+        assertEquals(48f.prssp(null), 48.prssp(null), 0f)
+        GameScreen.update(GameMetrics.of(300, 500, densityDpi = 440, fontScale = 1.3f, isFullscreen = false))
+        assertEquals(dp(m) * 2.75f * 1.3f, 48f.prsspi(null), 1e-3f)
+        assertEquals(dp(m, ar = true) * 2.75f * 1.3f, 48f.prsspia(null), 1e-3f)
+    }
 }

@@ -36,7 +36,7 @@ io.github.bodenberg:appdimens-games (core) + -auto -density -diagonal -fill -fit
  rules per device class, free-form formulas `expression("…")` / `formula("…")`; C#: `CustomKernels.Cdp(64f, hud)`, `CustomScaleStrategy.Create(s => s.Clamp(s.Width / 360f, 0.85f, 1.8f))`, `64f.Cdp("base * …")`; doc DOCUMENTATION/strategies/custom.md; full guides (Kotlin + C#) DOCUMENTATION/strategies/custom/README.md: quick-start, code-formulas, text-formulas, configuration, json, api-reference, performance, cookbook, troubleshooting; agent notes skills/custom.md)
 
 ## Kotlin/Java code API (returns PX)
-Int/Float extensions: sdp sdpa sdpi sdpia · hdp hdpa hdpi hdpia · wdp wdpa wdpi wdpia (+Px variants)
+Int/Float extensions: sdp sdpa sdpi sdpia · hdp hdpa hdpi hdpia · wdp wdpa wdpi wdpia
 Text: ssp sspa sspi sspia · hsp wsp · sem hem wem (fixed)
 Inverters (family naming): sdpPh sdpLh sdpPw sdpLw · hdpLw hdpPw · wdpLh wdpPh
 Facilitators: Number.sdpRotate / .sdpMode / .sdpQualifier / .sdpScreen
@@ -48,11 +48,12 @@ Deprecated 2.x gateway names → com.appdimens.games.compat.GamesCompat (migrati
 ## Compose API (@get:Composable)
 Provider: AppDimensProvider { } · Locals: LocalDimenMetrics, LocalUiModeType · currentDimenMetrics()
 Number.sdp/.sdpa/.sdpi/.sdpia : Dp · Number.sdpPx/.sdpaPx/.sdpiPx : Float
-hdp/hdpa/hdpi(+Px) · wdp/wdpa/wdpi(+Px) · Text: Number.ssp/.sspi : TextUnit · Number.semPx : Float
+hdp/hdpa/hdpi, hdpPx · wdp/wdpa/wdpi, wdpPx · Text: Number.ssp/.sspi : TextUnit · Number.semPx : Float
 
 ## Satellite prefixes (code+compose, suffixes a/i/ia)
 psdp phdp pwdp + spaceW/Sw/H(i) · pwsdp · fsdp · asdp (gameplay ⭐) · dgsdp · flsdp · ftsdp ·
 isdp · logsdp · prsdp · dsdp
+Text (× font scale): pssp pwssp fssp assp dgssp flssp ftssp issp logssp prssp dssp
 Code side returns PX (asdp(ctx) == asdpPx(ctx); up to 3.2.0 it returned dp); Compose returns Dp. dp in code: GameMath.calculate*Dp(v, GameScreen.metrics())
 
 ## Resize semantics

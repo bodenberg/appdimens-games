@@ -41,7 +41,7 @@ object GameScreen {
 
     /** Frozen FULLSCREEN metrics used by `i` variants. / Métricas FULLSCREEN congeladas p/ sufixo `i`. */
     @Volatile
-    private var frozenFullscreen: GameMetrics = GameMetrics.DEFAULT
+    private var frozenFullscreen: GameMetrics? = null
 
     private val listeners = ArrayList<() -> Unit>(4)
 
@@ -49,12 +49,19 @@ object GameScreen {
     @JvmStatic
     fun metrics(): GameMetrics = current
 
-    /** Metrics used by invariant (`i`) paths. / Métricas usadas pelos caminhos invariantes (`i`). */
+    /**
+     * [EN] Metrics used by invariant (`i`) paths: the last FULLSCREEN snapshot. When the app was
+     * never fullscreen (started in split-screen) it is the live snapshot (`isFullscreen = false`),
+     * so `i` returns the base value with the real screen density, like appdimens-dynamic.
+     * [PT] Métricas dos caminhos invariantes (`i`): o último snapshot FULLSCREEN. Se o app nunca
+     * esteve em tela cheia (aberto em tela dividida), é o snapshot vivo (`isFullscreen = false`),
+     * e `i` devolve o valor base com a densidade real da tela, como no appdimens-dynamic.
+     */
     @JvmStatic
     fun invariantMetrics(): GameMetrics {
         val live = current
         if (live.isFullscreen) return live
-        return frozenFullscreen
+        return frozenFullscreen ?: live
     }
 
     /**
@@ -118,7 +125,7 @@ object GameScreen {
     @JvmStatic
     internal fun resetForTests() {
         current = GameMetrics.DEFAULT
-        frozenFullscreen = GameMetrics.DEFAULT
+        frozenFullscreen = null
         GameCache.clearAll()
     }
 

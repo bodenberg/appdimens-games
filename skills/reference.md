@@ -12,7 +12,7 @@ Java: DimenSdp.{sdp,sdpa,sdpi,sdpia,hdp,hdpi,wdp,wdpi}(ctx,v) · getDimensionInP
 
 ## Compose (@get:Composable)
 Number.sdp/.sdpa/.sdpi/.sdpia : Dp · Number.sdpPx/.sdpaPx/.sdpiPx : Float
-hdp/hdpa/hdpi(+Px) · wdp/wdpa/wdpi(+Px)
+hdp/hdpa/hdpi, hdpPx · wdp/wdpa/wdpi, wdpPx
 Text: Number.ssp/.sspi : TextUnit · Number.semPx : Float (fixed px)
 Provider: AppDimensProvider { } · locals LocalDimenMetrics, LocalUiModeType · currentDimenMetrics()
 
@@ -22,6 +22,7 @@ WorldScale.fitPx/fillPx(metrics,designW,designH) = min/max(winW/designW, winH/de
 
 ## Satellites prefixes (code + compose, suffixes a/i/ia)
 psdp phdp pwdp + spaceW/Sw/H(i) · pwsdp · fsdp · asdp · dgsdp · flsdp · ftsdp · isdp · logsdp · prsdp · dsdp
+Text (× font scale; code px, Compose sp): pssp pwssp fssp assp dgssp flssp ftssp issp logssp prssp dssp
 
 ## Native C++
 using namespace appdimens::games;

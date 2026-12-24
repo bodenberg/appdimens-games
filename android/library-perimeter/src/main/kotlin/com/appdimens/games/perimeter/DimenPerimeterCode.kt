@@ -19,16 +19,20 @@ import com.appdimens.games.math.GameMath
  * snapshot vivo e se ajustam no redimensionamento; variantes `i` permanecem na referência
  * fullscreen.
  */
-private fun livePx(base: Float, ar: Boolean = false, q: DpQualifier = DpQualifier.SMALL_WIDTH): Float {
+private fun livePx(
+    base: Float, ar: Boolean = false, q: DpQualifier = DpQualifier.SMALL_WIDTH, text: Boolean = false,
+): Float {
     val m = GameScreen.metrics()
-    return GameMath.toPx(GameMath.calculatePerimeterDp(base, m, applyAspectRatio = ar, qualifier = q), m)
+    val px = GameMath.toPx(GameMath.calculatePerimeterDp(base, m, applyAspectRatio = ar, qualifier = q), m)
+    return if (text) px * m.fontScale else px
 }
 
 /** `i` variants: same reference as the core `sdpi` ([GameScreen.invariantMetrics]), in px. */
-private fun invariantPx(base: Float, ar: Boolean): Float {
+private fun invariantPx(base: Float, ar: Boolean, text: Boolean = false): Float {
     val m = GameScreen.invariantMetrics()
     val dp = if (!m.isFullscreen) base else GameMath.calculatePerimeterDp(base, m, applyAspectRatio = ar)
-    return GameMath.toPx(dp, m)
+    val px = GameMath.toPx(dp, m)
+    return if (text) px * m.fontScale else px
 }
 
 /** Perimeter: scaled by smallest width (b·(min+max)/833), in px. */
@@ -61,3 +65,18 @@ fun Float.prwdpPx(context: Context?): Float = prwdp(context)
 /** Int receivers. */
 fun Int.prsdp(context: Context?): Float = toFloat().prsdp(context)
 fun Int.prsdpPx(context: Context?): Float = toFloat().prsdpPx(context)
+
+// ─── Text: same curve × system font scale, in px (like the core `ssp`) ─────
+
+fun Float.prssp(context: Context?): Float = livePx(this, text = true)
+fun Float.prsspa(context: Context?): Float = livePx(this, ar = true, text = true)
+fun Float.prsspi(context: Context?): Float = invariantPx(this, ar = false, text = true)
+fun Float.prsspia(context: Context?): Float = invariantPx(this, ar = true, text = true)
+
+/** Height-axis text. */
+fun Float.prhsp(context: Context?): Float = livePx(this, q = DpQualifier.HEIGHT, text = true)
+
+/** Width-axis text. */
+fun Float.prwsp(context: Context?): Float = livePx(this, q = DpQualifier.WIDTH, text = true)
+
+fun Int.prssp(context: Context?): Float = toFloat().prssp(context)

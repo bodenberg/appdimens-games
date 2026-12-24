@@ -79,12 +79,13 @@ class GameMathKernelsTest {
 
     // ── Invariant (`i`) semantics ───────────────────────────────────────────
     @Test fun invariant_metrics_freeze_on_non_fullscreen_window() {
-        val anchor = com.appdimens.games.core.GameScreen.invariantMetrics()
+        val anchor = tablet
+        com.appdimens.games.core.GameScreen.update(anchor)
         val resized = GameMetrics.of(360, 600, isFullscreen = false)
         com.appdimens.games.core.GameScreen.update(resized)
         // Live path follows the resized window; invariant path stays on the fullscreen anchor.
         assertEquals(resized, com.appdimens.games.core.GameScreen.metrics())
-        assertEquals(anchor.scale, com.appdimens.games.core.GameScreen.invariantMetrics().scale, 0f)
+        assertEquals(anchor, com.appdimens.games.core.GameScreen.invariantMetrics())
         com.appdimens.games.core.GameScreen.resetForTests()
     }
 }

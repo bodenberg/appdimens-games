@@ -12,8 +12,7 @@ Constants: `W₀=300 · H₀=533 · diag₀=611.6305 · perim₀=833 · K=0.08/3
 
 ## How to use
 ```kotlin
-val pad = 16.sdp(context)          // Kotlin/Java
-val px = 16.sdpPx(context)
+val pad = 16.sdp(context)               // code → px (Java: DimenSdp.sdp(context, 16))
 // Compose: 16.sdp
 ```
 Suffixes: `a` (aspect ratio), `i` (invariant to window resize), `ia`. All values auto-adjust on resize except `i`.

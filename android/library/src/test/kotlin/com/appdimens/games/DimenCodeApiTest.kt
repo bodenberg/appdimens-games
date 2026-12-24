@@ -2,14 +2,22 @@ package com.appdimens.games
 
 import com.appdimens.games.code.DimenSdp
 import com.appdimens.games.code.hdp
+import com.appdimens.games.code.hdpa
+import com.appdimens.games.code.hdpi
+import com.appdimens.games.code.hdpia
 import com.appdimens.games.code.scaledDp
-import com.appdimens.games.code.sdpa
 import com.appdimens.games.code.sdp
+import com.appdimens.games.code.sdpa
 import com.appdimens.games.code.sdpi
+import com.appdimens.games.code.sdpia
 import com.appdimens.games.code.sdpMode
 import com.appdimens.games.code.sdpQualifier
 import com.appdimens.games.code.sdpRotate
+import com.appdimens.games.code.sspi
 import com.appdimens.games.code.wdp
+import com.appdimens.games.code.wdpa
+import com.appdimens.games.code.wdpi
+import com.appdimens.games.code.wdpia
 import com.appdimens.games.common.DpQualifier
 import com.appdimens.games.common.Orientation
 import com.appdimens.games.common.UiModeType
@@ -66,10 +74,30 @@ class DimenCodeApiTest {
     }
 
     @Test fun sdp_invariant_returns_base_px_when_never_fullscreen() {
-        GameScreen.update(GameMetrics.of(200, 400, isFullscreen = false))
+        GameScreen.update(GameMetrics.of(200, 400, densityDpi = 440, fontScale = 1.3f, isFullscreen = false))
         // constrained and no frozen anchor → base value × density of live window
-        val m = GameScreen.metrics()
-        assertEquals(48f * m.density, 48.sdpi(null), 1e-3f)
+        assertEquals(48f * 2.75f, 48.sdpi(null), 1e-3f)
+        assertEquals(48f * 2.75f, 48.sdpia(null), 1e-3f)
+        assertEquals(48f * 2.75f, 48.hdpi(null), 1e-3f)
+        assertEquals(48f * 2.75f, 48.wdpi(null), 1e-3f)
+        assertEquals(48f * 2.75f * 1.3f, 48.sspi(null), 1e-3f)
+        assertEquals(48f * 2.75f, 48.scaledDp().ignoreMultiWindows().sdp(null), 1e-3f)
+    }
+
+    @Test fun float_receivers_match_int_receivers() {
+        publishFullscreen(360, 800, densityDpi = 440)
+        assertEquals(48.sdp(null), 48f.sdp(null), 1e-3f)
+        assertEquals(48.sdpa(null), 48f.sdpa(null), 1e-3f)
+        assertEquals(48.sdpi(null), 48f.sdpi(null), 1e-3f)
+        assertEquals(48.sdpia(null), 48f.sdpia(null), 1e-3f)
+        assertEquals(48.hdp(null), 48f.hdp(null), 1e-3f)
+        assertEquals(48.hdpa(null), 48f.hdpa(null), 1e-3f)
+        assertEquals(48.hdpi(null), 48f.hdpi(null), 1e-3f)
+        assertEquals(48.hdpia(null), 48f.hdpia(null), 1e-3f)
+        assertEquals(48.wdp(null), 48f.wdp(null), 1e-3f)
+        assertEquals(48.wdpa(null), 48f.wdpa(null), 1e-3f)
+        assertEquals(48.wdpi(null), 48f.wdpi(null), 1e-3f)
+        assertEquals(48.wdpia(null), 48f.wdpia(null), 1e-3f)
     }
 
     // ─── Builder priorities ────────────────────────────────────────────────

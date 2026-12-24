@@ -12,7 +12,7 @@ Constants: `W₀=300 · H₀=533 · diag₀=611.6305 · perim₀=833 · K=0.08/3
 
 ## How to use
 ```kotlin
-val bar = 10.spaceW(context)   // 10% of current width
+val bar = 10.spaceW(context)   // 10% of current width, in px
 val w  = 200f.psdp(context)             // code → px
 ```
 Suffixes: `a` (aspect ratio), `i` (invariant to window resize), `ia`. All values auto-adjust on resize except `i`.

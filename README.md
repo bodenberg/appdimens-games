@@ -329,6 +329,12 @@ On-device comparison vs games-2.0.1 & dynamic-3.1.9: [`android/benchlab/`](andro
   came out divided by the screen density. If your code multiplies the result by `density`, remove that multiplication; if you
   need dp, call `GameMath.calculateAutoDp(value, GameScreen.metrics())` (or the kernel of your strategy). The `…Px` names
   (`asdpPx`) and Compose are unchanged.
+- **Android tokens that the docs already listed now exist:** strategy text (`assp`, `pssp`, `fssp`… with `a`/`i`/`ia`, code and
+  Compose), literal screen percentage (`10.spaceW(ctx)`, `spaceSw`, `spaceH` and their `i` variants) and `Float` receivers for
+  `sdp`/`hdp`/`wdp`.
+- **⚠️ Fix on Android, `i` variants:** a game started in split-screen, before ever being fullscreen, got `sdpi(ctx)`, `sspi(ctx)`…
+  computed with density 1. They now use the real screen density, like appdimens-dynamic. Games that were fullscreen first see
+  no change.
 - **Fixes:** the NDK snapshot publication no longer exposes a `thread_local` buffer that was overwritten in place (torn
   reads across threads); `render::ortho()` now produces correct OpenGL depth terms.
 

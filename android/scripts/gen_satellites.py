@@ -64,16 +64,20 @@ import com.appdimens.games.math.GameMath
  * snapshot vivo e se ajustam no redimensionamento; variantes `i` permanecem na referência
  * fullscreen.
  */
-private fun livePx(base: Float, ar: Boolean = false, q: DpQualifier = DpQualifier.SMALL_WIDTH): Float {{
+private fun livePx(
+    base: Float, ar: Boolean = false, q: DpQualifier = DpQualifier.SMALL_WIDTH, text: Boolean = false,
+): Float {{
     val m = GameScreen.metrics()
-    return GameMath.toPx(GameMath.{kernel}(base, m, applyAspectRatio = ar, qualifier = q), m)
+    val px = GameMath.toPx(GameMath.{kernel}(base, m, applyAspectRatio = ar, qualifier = q), m)
+    return if (text) px * m.fontScale else px
 }}
 
 /** `i` variants: same reference as the core `sdpi` ([GameScreen.invariantMetrics]), in px. */
-private fun invariantPx(base: Float, ar: Boolean): Float {{
+private fun invariantPx(base: Float, ar: Boolean, text: Boolean = false): Float {{
     val m = GameScreen.invariantMetrics()
     val dp = if (!m.isFullscreen) base else GameMath.{kernel}(base, m, applyAspectRatio = ar)
-    return GameMath.toPx(dp, m)
+    val px = GameMath.toPx(dp, m)
+    return if (text) px * m.fontScale else px
 }}
 
 /** {title}: scaled by smallest width ({formula}), in px. */
@@ -106,6 +110,21 @@ fun Float.{wstem}Px(context: Context?): Float = {wstem}(context)
 /** Int receivers. */
 fun Int.{stem}(context: Context?): Float = toFloat().{stem}(context)
 fun Int.{stem}Px(context: Context?): Float = toFloat().{stem}Px(context)
+
+// ─── Text: same curve × system font scale, in px (like the core `ssp`) ─────
+
+fun Float.{tstem}(context: Context?): Float = livePx(this, text = true)
+fun Float.{tstem}a(context: Context?): Float = livePx(this, ar = true, text = true)
+fun Float.{tstem}i(context: Context?): Float = invariantPx(this, ar = false, text = true)
+fun Float.{tstem}ia(context: Context?): Float = invariantPx(this, ar = true, text = true)
+
+/** Height-axis text. */
+fun Float.{thstem}(context: Context?): Float = livePx(this, q = DpQualifier.HEIGHT, text = true)
+
+/** Width-axis text. */
+fun Float.{twstem}(context: Context?): Float = livePx(this, q = DpQualifier.WIDTH, text = true)
+
+fun Int.{tstem}(context: Context?): Float = toFloat().{tstem}(context)
 '''
 
 TEST_TMPL = '''package com.appdimens.games.{pkg}
@@ -156,6 +175,19 @@ class Dimen{cls}CodeTest {{
         assertEquals(dp(anchor) * 2.75f, 48f.{stem}i(null), 1e-3f)
         assertEquals(dp(anchor, ar = true) * 2.75f, 48f.{stem}ia(null), 1e-3f)
     }}
+
+    @Test fun text_is_the_same_curve_times_font_scale() {{
+        val m = GameMetrics.of(360, 800, densityDpi = 440, fontScale = 1.3f)
+        GameScreen.update(m)
+        assertEquals(dp(m) * 2.75f * 1.3f, 48f.{tstem}(null), 1e-3f)
+        assertEquals(dp(m, ar = true) * 2.75f * 1.3f, 48f.{tstem}a(null), 1e-3f)
+        assertEquals(dp(m, q = DpQualifier.HEIGHT) * 2.75f * 1.3f, 48f.{thstem}(null), 1e-3f)
+        assertEquals(dp(m, q = DpQualifier.WIDTH) * 2.75f * 1.3f, 48f.{twstem}(null), 1e-3f)
+        assertEquals(48f.{tstem}(null), 48.{tstem}(null), 0f)
+        GameScreen.update(GameMetrics.of(300, 500, densityDpi = 440, fontScale = 1.3f, isFullscreen = false))
+        assertEquals(dp(m) * 2.75f * 1.3f, 48f.{tstem}i(null), 1e-3f)
+        assertEquals(dp(m, ar = true) * 2.75f * 1.3f, 48f.{tstem}ia(null), 1e-3f)
+    }}
 }}
 '''
 
@@ -163,7 +195,9 @@ COMPOSE_TMPL = '''package com.appdimens.games.{pkg}.compose
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.appdimens.games.common.DpQualifier
 import com.appdimens.games.compose.LocalDimenMetrics
 import com.appdimens.games.math.GameMath
@@ -195,6 +229,9 @@ val Float.{stem}a: Dp get() = compute(this, false, true).dp
 val Float.{stem}i: Dp get() = compute(this, true, false).dp
 
 @get:Composable
+val Float.{stem}ia: Dp get() = compute(this, true, true).dp
+
+@get:Composable
 val Float.{stem}px: Float get() = compute(this, false, false) * LocalDimenMetrics.current.density
 
 @get:Composable
@@ -205,6 +242,29 @@ val Float.{wstem}: Dp get() = compute(this, false, false, DpQualifier.WIDTH).dp
 
 @get:Composable
 val Int.{stem}: Dp get() = toFloat().{stem}
+
+// ─── Text: same curve in sp (Compose applies the system font scale) ────────
+
+@get:Composable
+val Float.{tstem}: TextUnit get() = compute(this, false, false).sp
+
+@get:Composable
+val Float.{tstem}a: TextUnit get() = compute(this, false, true).sp
+
+@get:Composable
+val Float.{tstem}i: TextUnit get() = compute(this, true, false).sp
+
+@get:Composable
+val Float.{tstem}ia: TextUnit get() = compute(this, true, true).sp
+
+@get:Composable
+val Float.{thstem}: TextUnit get() = compute(this, false, false, DpQualifier.HEIGHT).sp
+
+@get:Composable
+val Float.{twstem}: TextUnit get() = compute(this, false, false, DpQualifier.WIDTH).sp
+
+@get:Composable
+val Int.{tstem}: TextUnit get() = toFloat().{tstem}
 '''
 
 FORMULAS = {
@@ -226,6 +286,7 @@ for name, (pkg, stem, hstem, wstem, kernel, has_space) in STRATEGIES.items():
     if not os.path.exists(f"{mod}/build.gradle.kts"):
         write(f"{mod}/build.gradle.kts", BUILD_GRADLE.replace("__PKG__", pkg))
     ctx = dict(pkg=pkg, cls=pkg.capitalize(), stem=stem, hstem=hstem, wstem=wstem, kernel=kernel,
+               tstem=stem[:-2] + "sp", thstem=hstem[:-2] + "sp", twstem=wstem[:-2] + "sp",
                title=TITLES[name], formula=FORMULAS[name])
     write(f"{mod}/src/main/kotlin/com/appdimens/games/{pkg}/Dimen{pkg.capitalize()}Code.kt",
           CODE_TMPL.format(**ctx))
