@@ -40,5 +40,9 @@ multiWindow}`, `set`). Built-ins: `scaled power logarithmic interpolated diagona
 presets: `tabletFriendly compactFirst tvSafe wearable gameHud readableText`.
 
 Notes: needs floating point and libm (`AD_FIXED_POINT` builds keep the built-in strategies only);
-memory goes through `ADC_MALLOC` / `ADC_FREE` (default `malloc` / `free`). Full language and format
+memory goes through `ADC_MALLOC` / `ADC_FREE` (default `malloc` / `free`), and running out of it is an
+ordinary error. Numbers use a decimal point whatever language the application sets with `setlocale()`.
+JSON and formulas may nest `ADC_MAX_DEPTH` levels (default 256, a pair of parentheses counts as two); deeper
+input is refused instead of overflowing the stack. Loading an id again replaces it; the old object stays valid
+until `adc_reset()`. Full language and format
 reference: [appdimens hub — DOCS/CUSTOM.md](https://github.com/bodenberg/appdimens/blob/main/DOCS/CUSTOM.md).

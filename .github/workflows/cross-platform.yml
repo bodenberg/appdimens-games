@@ -16,6 +16,30 @@ jobs:
       - name: Formula oracle audit
         run: python3 tools/oracle.py
 
+  conformance:
+    name: AppDimens conformance kit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: bodenberg/appdimens
+          ref: 7659960462d9c738cef18a2fa6aecde425656ccc   # the version of the shared cases this library passes
+          path: hub
+          sparse-checkout: conformance
+      - name: every shared case passes (float, double, no-libm)
+        run: |
+          for v in "" "-DAD_USE_DOUBLE" "-DAD_NO_LIBM"; do
+            CFLAGS="$v" python3 hub/conformance/run.py -- python3 native/tests/conformance/c_adapter.py native/include/appdimens
+          done
+      - name: custom strategies where the language has a decimal comma, under ASan/UBSan
+        run: |
+          sudo locale-gen pt_BR.UTF-8
+          cc -std=c99 -g -O1 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -fno-sanitize-recover=all -Inative/include/appdimens -Inative/tests native/tests/test_custom.c -o test_custom -lm
+          ./test_custom | tee custom.log
+          ! grep -q "no locale" custom.log
+
   native:
     name: Native SDK (${{ matrix.os }})
     strategy:
