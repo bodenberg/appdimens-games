@@ -309,7 +309,7 @@ int check(App &app, const std::string &folder) {
                 app.options = {static_cast<Mode>(i), ADG_Q_PERFORMANCE, true, false};
                 const int before = app.scene.generated;
                 draw(std::string(size.name) + "-upscaling-" + std::to_string(i), 12);
-                expect(app.scene.generated > before + 3, std::string(mode_name(app.options.mode)) + ": generates frames");
+                expect(app.scene.generated - before > 3, std::string(mode_name(app.options.mode)) + ": generates frames");
                 expect(app.scene.error.empty(), app.scene.error);
             }
         }

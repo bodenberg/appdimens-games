@@ -38,6 +38,11 @@ func _initialize() -> void:
 	ok(AppDimensGames.screen_to_design(vp, Vector2(540, 960)) == Vector2(960, 540), "integer viewport smaller than the design keeps the centre")
 	vp = AppDimensGames.viewport(AppDimensGames.ViewportMode.EXPAND, Vector2(2560, 1080), Vector2(1920, 1080))
 	near(AppDimensGames.screen_to_design(vp, Vector2(320, 0)).x, 0, 1e-4, "expand mapping")
+	for mode in AppDimensGames.ViewportMode.size():
+		for size in [Vector2(800, 600), Vector2(1080, 1920), Vector2(3440, 1440)]:
+			var view := AppDimensGames.viewport(mode, size, Vector2(1920, 1080))
+			var back := AppDimensGames.design_to_screen(view, AppDimensGames.screen_to_design(view, Vector2(123, 456)))
+			ok(back.distance_to(Vector2(123, 456)) < 0.01, "design_to_screen undoes screen_to_design, mode %d" % mode)
 	ok(AppDimensGames.render_size(AppDimensGames.Upscaler.DLSS, AppDimensGames.Quality.BALANCED, Vector2i(3840, 2160)) == Vector2i(2227, 1253), "dlss balanced")
 	near(AppDimensGames.mip_bias(AppDimensGames.Upscaler.FSR3, 1280, 1920), log(1280.0 / 1920.0) / log(2.0) - 1.0, 1e-9, "mip bias")
 	var v := AppDimensGames.fov_for_aspect(AppDimensGames.FovPolicy.HYBRID, deg_to_rad(60), 16.0 / 9.0, 4.0 / 3.0)
@@ -79,7 +84,7 @@ func _graphics() -> void:
 		same(governor.fps, r[4], "governor rate %s" % [r])
 	governor.update_thermal(NAN)
 	ok(governor.thermal > 0.0, "NaN headroom is ignored")
-	ok(AppDimensGraphics.current_api() >= 0 and AppDimensGraphics.engine_upscalers() & 2 == 2, "engine")
+	ok(AppDimensGraphics.current_api() >= 0 and AppDimensGraphics.engine_upscalers() == 0, "no upscaler without a GPU")
 
 func _custom_strategies() -> void:
 	var m := AppDimensMetrics.new(720, 1280, 2, 1.5)
@@ -142,6 +147,6 @@ func _after_first_frame() -> void:
 	root.add_child(sv)
 	AppDimensGames.configure_3d_scaling(sv, AppDimensGames.Upscaler.DLSS, AppDimensGames.Quality.QUALITY)
 	near(sv.scaling_3d_scale, 1.0 / 1.5, 1e-6, "3d scaling scale")
-	ok(sv.scaling_3d_mode == Viewport.SCALING_3D_MODE_FSR2, "3d scaling mode fsr2")
+	ok(sv.scaling_3d_mode == Viewport.SCALING_3D_MODE_BILINEAR, "bilinear without Forward+; showcase.gd --check covers the others")
 	print("godot: %d checks, %d failures" % [checks, fails])
 	quit(1 if fails > 0 else 0)

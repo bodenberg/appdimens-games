@@ -68,6 +68,11 @@ static func screen_to_design(vp: Dictionary, p: Vector2) -> Vector2:
 	var o := Vector2(maxf(r.position.x, 0.0), maxf(r.position.y, 0.0))
 	return vp.world.position + (p - o) / vp.scale
 
+## Design units → surface px, e.g. to put a marker of the HUD over something in the world.
+static func design_to_screen(vp: Dictionary, p: Vector2) -> Vector2:
+	var r: Rect2 = vp.rect
+	return Vector2(maxf(r.position.x, 0.0), maxf(r.position.y, 0.0)) + (p - vp.world.position) * vp.scale
+
 static func hfov_from_vfov(vfov: float, aspect: float) -> float:
 	return 2.0 * atan(tan(vfov * 0.5) * aspect)
 
@@ -128,7 +133,8 @@ static func halton(index: int, base: int) -> float:
 	return r
 
 ## Configures a Viewport's 3D scaling for a preset: FSR1/SGSR → FSR, every other temporal one → FSR2
-## (Godot's built-in temporal upscaler), MetalFX → METALFX_TEMPORAL when the engine has it (4.4+).
+## (Godot's built-in temporal upscaler), MetalFX → METALFX_TEMPORAL when the engine has it (4.4+). The Mobile and
+## Compatibility renderers have none of them: there the preset sets the scale and Godot filters it.
 static func configure_3d_scaling(vp: Viewport, upscaler: int, quality: int, sharpness := 0.2) -> void:
 	vp.scaling_3d_scale = 1.0 / upscale_ratio(upscaler, quality)
 	var mode: int = Viewport.SCALING_3D_MODE_FSR2
@@ -140,18 +146,21 @@ static func configure_3d_scaling(vp: Viewport, upscaler: int, quality: int, shar
 		Upscaler.METALFX:
 			if ClassDB.class_has_integer_constant("Viewport", "SCALING_3D_MODE_METALFX_TEMPORAL"):
 				mode = ClassDB.class_get_integer_constant("Viewport", "SCALING_3D_MODE_METALFX_TEMPORAL")
-	vp.scaling_3d_mode = mode
+	vp.scaling_3d_mode = mode if AppDimensGraphics.has_forward_plus() else Viewport.SCALING_3D_MODE_BILINEAR
 	vp.fsr_sharpness = sharpness
 
 ## Safe rect (px) from DisplayServer + optional TV overscan; `max_aspect` keeps the HUD in a band on ultrawide.
 static func safe_rect(surface: Vector2, overscan := 0.0, max_aspect := 0.0) -> Rect2:
 	var safe := Rect2(Vector2.ZERO, surface)
-	if DisplayServer.get_name() != "headless":
-		var s := DisplayServer.get_display_safe_area()
-		var screen := Vector2(DisplayServer.screen_get_size())
-		if s.size.x > 0 and screen.x > 0:
-			var k := surface / screen
-			safe = Rect2(Vector2(s.position) * k, Vector2(s.size) * k)
+	# Phones, tablets and the notch of a full-screen Mac. Elsewhere Godot reports the desktop without its taskbar, in the
+	# coordinates of all the monitors together, which says nothing about the window.
+	var full_screen := DisplayServer.window_get_mode() in [DisplayServer.WINDOW_MODE_FULLSCREEN, DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
+	if OS.has_feature("mobile") or (OS.has_feature("macos") and full_screen):
+		var s := Rect2(DisplayServer.get_display_safe_area())
+		var window := Rect2(DisplayServer.window_get_position(), DisplayServer.window_get_size())
+		if s.size.x > 0 and window.size.x > 0:
+			var k := surface / window.size
+			safe = Rect2((s.position - window.position) * k, s.size * k)
 	var ox := surface.x * overscan
 	var oy := surface.y * overscan
 	var l := maxf(safe.position.x, ox)

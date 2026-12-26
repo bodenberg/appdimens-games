@@ -16,12 +16,20 @@ const _MOBILE := [_U.ARM_ASR, _U.SGSR2, _U.FSR3, _U.FSR2, _U.XESS, _U.TSR, _U.SG
 
 ## What Godot 4 can render without an extension, as a bit mask for `pick_upscaler`.
 static func engine_upscalers() -> int:
-	var mask := 1 << _U.FSR1
-	if RenderingServer.get_rendering_device() != null:
-		mask |= 1 << _U.FSR2
+	if not has_forward_plus():
+		return 0
+	var mask := 1 << _U.FSR1 | 1 << _U.FSR2
 	if ClassDB.class_has_integer_constant("Viewport", "SCALING_3D_MODE_METALFX_TEMPORAL") and current_api() == Api.METAL:
 		mask |= 1 << _U.METALFX
 	return mask
+
+## Godot has FSR and MetalFX in the Forward+ renderer only; Mobile and Compatibility scale the 3D with a bilinear filter.
+static func has_forward_plus() -> bool:
+	if RenderingServer.get_rendering_device() == null:
+		return false
+	if RenderingServer.has_method("get_current_rendering_method"): # Godot 4.4 and later
+		return RenderingServer.call("get_current_rendering_method") == "forward_plus"
+	return ProjectSettings.get_setting_with_override("rendering/renderer/rendering_method") == "forward_plus"
 
 static func current_vendor() -> int:
 	return vendor_from_name(RenderingServer.get_video_adapter_name() + " " + RenderingServer.get_video_adapter_vendor())

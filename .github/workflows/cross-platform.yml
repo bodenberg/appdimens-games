@@ -189,6 +189,14 @@ jobs:
           unzip -q godot.zip
           ./Godot_v4.3-stable_linux.x86_64 --headless --path engines/godot --import || true
           ./Godot_v4.3-stable_linux.x86_64 --headless --path engines/godot -s tests/test_runner.gd
+      - name: the example app draws every page, with both renderers
+        run: |
+          sudo apt-get update && sudo apt-get install -y xvfb mesa-vulkan-drivers libgl1-mesa-dri libxcursor1 libxinerama1 libxrandr2 libxi6 libxkbcommon0
+          for method in forward_plus gl_compatibility; do
+            xvfb-run -a -s "-screen 0 3840x2160x24" timeout 600 ./Godot_v4.3-stable_linux.x86_64 --audio-driver Dummy --rendering-method $method --path engines/godot -- --check "$PWD/showcase-godot/$method"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: showcase-godot, path: showcase-godot }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: bodenberg/appdimens
