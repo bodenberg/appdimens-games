@@ -174,6 +174,9 @@ AD_FN adg_viewport adg_viewport_compute(adg_viewport_mode mode, float surface_w,
         if (k < 1.0f) k = 1.0f;
         v.scale_x = v.scale_y = k; v.w = dw * k; v.h = dh * k;
         v.x = adg__floorf((sw - v.w) * 0.5f); v.y = adg__floorf((sh - v.h) * 0.5f);
+        /* The design is larger than the surface even at 1x: the world starts at what is cut off, as in FILL. */
+        if (v.x < 0) { v.world_x = -v.x / k; v.world_w = sw / k; }
+        if (v.y < 0) { v.world_y = -v.y / k; v.world_h = sh / k; }
         break;
     }
     case ADG_VIEW_FIT:

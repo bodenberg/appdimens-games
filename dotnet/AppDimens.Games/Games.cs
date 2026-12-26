@@ -75,7 +75,11 @@ namespace AppDimens.Games
                 case ViewportMode.Integer:
                     float k = (float)Math.Floor(s + 1e-4f); if (k < 1f) k = 1f;
                     v.ScaleX = v.ScaleY = k; v.W = dw * k; v.H = dh * k;
-                    v.X = (float)Math.Floor((sw - v.W) * 0.5f); v.Y = (float)Math.Floor((sh - v.H) * 0.5f); break;
+                    v.X = (float)Math.Floor((sw - v.W) * 0.5f); v.Y = (float)Math.Floor((sh - v.H) * 0.5f);
+                    // The design is larger than the surface even at 1x: the world starts at what is cut off, as in Fill.
+                    if (v.X < 0) { v.WorldX = -v.X / k; v.WorldW = sw / k; }
+                    if (v.Y < 0) { v.WorldY = -v.Y / k; v.WorldH = sh / k; }
+                    break;
                 default:
                     v.ScaleX = v.ScaleY = s; v.W = dw * s; v.H = dh * s; v.X = (sw - v.W) * 0.5f; v.Y = (sh - v.H) * 0.5f; break;
             }

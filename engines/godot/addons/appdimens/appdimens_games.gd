@@ -51,6 +51,13 @@ static func viewport(mode: int, surface: Vector2, design: Vector2) -> Dictionary
 			var k := maxf(floorf(s + 1e-4), 1.0)
 			sc = Vector2(k, k)
 			rect = Rect2(floorf((sw - dw * k) * 0.5), floorf((sh - dh * k) * 0.5), dw * k, dh * k)
+			# The design is larger than the surface even at 1x: the world starts at what is cut off, as in FILL.
+			if rect.position.x < 0.0:
+				world.position.x = -rect.position.x / k
+				world.size.x = sw / k
+			if rect.position.y < 0.0:
+				world.position.y = -rect.position.y / k
+				world.size.y = sh / k
 		_:
 			rect = Rect2((sw - dw * s) * 0.5, (sh - dh * s) * 0.5, dw * s, dh * s)
 	return {"rect": rect, "scale": sc, "world": world}

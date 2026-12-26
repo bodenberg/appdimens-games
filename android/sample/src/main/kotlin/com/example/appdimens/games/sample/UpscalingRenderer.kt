@@ -313,7 +313,7 @@ layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oMotion;
 void main() {
     vec3 g = abs(fract(vCube * 2.0) - 0.5);
-    float line = step(0.44, max(g.x, max(g.y, g.z)));
+    float line = step(0.44, max(min(g.x, g.y), min(max(g.x, g.y), g.z))); // the middle one: the largest is the face itself
     float light = 0.45 + 0.55 * max(dot(vNormal, normalize(vec3(0.5, 0.8, 0.3))), 0.0);
     oColor = vec4(vColor * light * (1.0 - 0.35 * line), 1.0);
     // From the current to the previous position, in texture units.

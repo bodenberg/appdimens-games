@@ -117,6 +117,9 @@ static class Program
         Near(gm.Asdp(64), 64 * (1.6 + 0.4 * Math.Log(1.4)), 1e-3, "4K reference asdp");
         var v = Viewport.Compute(ViewportMode.Integer, 1366, 768, 320, 180);
         True(v.ScaleX == 4 && v.X == 43 && v.Y == 24, "integer viewport");
+        var cropped = Viewport.Compute(ViewportMode.Integer, 1080, 1920, 1920, 1080);
+        float ix, iy; cropped.DesignToScreen(960, 540, out ix, out iy);
+        True(ix == 540 && iy == 960, "integer viewport smaller than the design keeps the centre");
         v = Viewport.Compute(ViewportMode.Fill, 2560, 1080, 1920, 1080);
         float dx, dy, sx, sy; v.ScreenToDesign(10, 20, out dx, out dy); v.DesignToScreen(dx, dy, out sx, out sy);
         Near(sx, 10, 1e-3, "fill roundtrip"); Near(sy, 20, 1e-3, "fill roundtrip y");

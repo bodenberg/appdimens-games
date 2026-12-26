@@ -34,6 +34,8 @@ func _initialize() -> void:
 	near(ref.resolve("asdp", 64), 64 * (1.6 + 0.4 * log(1.4)), 1e-6, "4K asdp")
 	var vp := AppDimensGames.viewport(AppDimensGames.ViewportMode.INTEGER, Vector2(1366, 768), Vector2(320, 180))
 	ok(vp.scale.x == 4.0 and vp.rect.position == Vector2(43, 24), "integer viewport")
+	vp = AppDimensGames.viewport(AppDimensGames.ViewportMode.INTEGER, Vector2(1080, 1920), Vector2(1920, 1080))
+	ok(AppDimensGames.screen_to_design(vp, Vector2(540, 960)) == Vector2(960, 540), "integer viewport smaller than the design keeps the centre")
 	vp = AppDimensGames.viewport(AppDimensGames.ViewportMode.EXPAND, Vector2(2560, 1080), Vector2(1920, 1080))
 	near(AppDimensGames.screen_to_design(vp, Vector2(320, 0)).x, 0, 1e-4, "expand mapping")
 	ok(AppDimensGames.render_size(AppDimensGames.Upscaler.DLSS, AppDimensGames.Quality.BALANCED, Vector2i(3840, 2160)) == Vector2i(2227, 1253), "dlss balanced")

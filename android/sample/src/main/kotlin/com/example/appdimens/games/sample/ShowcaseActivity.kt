@@ -167,7 +167,7 @@ private fun Bar(name: String, code: String, size: Dp) {
     val px = with(LocalDensity.current) { size.toPx() }
     Column {
         Row {
-            Text(name, Modifier.weight(1f), Palette.text, 13.ssp)
+            Text(name, Modifier.weight(1f), color = Palette.text, fontSize = 13.ssp)
             Mono("$code = ${"%.1f".format(size.value)} dp, ${px.roundToInt()} px")
         }
         Box(Modifier.height(10.sdp).width(size).background(Palette.accent))
