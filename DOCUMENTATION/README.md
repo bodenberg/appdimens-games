@@ -8,7 +8,7 @@ Repository layout (one folder per platform: `android/`, `native/`, `engines/`, `
 |-------|----------------|
 | [CROSS-PLATFORM.md](CROSS-PLATFORM.md) | scale modes, Windows/Proton/Steam Deck/Linux/macOS/iOS/Android/Web/consoles/XR, threads |
 | [GRAPHICS-APIS.md](GRAPHICS-APIS.md) | OpenGL/Vulkan/D3D11/D3D12/Metal/WebGPU viewports, scissors, projections, reverse-Z |
-| [UPSCALING.md](UPSCALING.md) | FSR/DLSS/XeSS/MetalFX/TSR presets, mip bias, jitter, dynamic resolution |
+| [UPSCALING.md](UPSCALING.md) | upscaling, downscaling and frame generation: what exists per GPU, ready shaders, SDK adapters, jitter, governor, licences |
 | [ENGINES.md](ENGINES.md) | Unity, Unreal Engine 5, Godot 4, custom C/C++, .NET, other languages |
 | [GENRES.md](GENRES.md) | recipes for 2D, pixel art, 3D, FPS, open world/AAA, racing, strategy, mobile, TV, handheld, VR |
 

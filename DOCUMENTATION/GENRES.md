@@ -7,7 +7,7 @@
 | **Puzzle / board / card** | `sdp`/`ftsdp` | `ADG_VIEW_FIT` (board always whole) | touch targets ≥ `adg_min_touch_px` |
 | **3D action / adventure** | `asdp`, safe area | `ADG_FOV_HYBRID` (keep framing from 4:3 to 21:9) | upscaler presets, dynamic resolution |
 | **FPS** | crosshair `ftsdp(24)`, HUD band 16:9 on ultrawide | Hor+ with `max_hfov` cap (e.g. 120° on 32:9) | `adg_sensitivity_scale` for ADS/FOV slider (0 % MDM or 75 %/133 %) |
-| **Open world / AAA** | `asdp` + text scale option + TV text minimums | reverse-Z + infinite far plane | `adg_lod_distance`/`adg_lod_distance_scale` keep LOD switches identical at 720p/4K and any FOV; DLSS/FSR/XeSS jitter + mip bias |
+| **Open world / AAA** | `asdp` + text scale option + TV text minimums | reverse-Z + infinite far plane | `adg_lod_distance`/`adg_lod_distance_scale` keep LOD switches identical at 720p/4K and any FOV; temporal upscaling, frame generation from 40 fps up, governor ([UPSCALING.md](UPSCALING.md)) |
 | **Racing / sim** | `asdp`, gauges with `ftsdp` | triple-screen / 32:9: Hor+ with cap or per-monitor viewports | `adg_viewport_compute` per monitor |
 | **Strategy / MOBA / MMO** | dense UI: `sdp` + user UI scale slider (`userScale`) | `ADG_VIEW_EXPAND` | minimap `ftsdp` |
 | **Mobile casual** | `sdp`/`ssp` (DPI mode for physical size) | `ADG_VIEW_FILL` backgrounds | notch/home-indicator safe area, split-screen → `i` tokens |

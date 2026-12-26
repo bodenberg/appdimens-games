@@ -15,7 +15,8 @@ cd android
 | `library-custom/` | `appdimens-games-custom` — custom scaling strategies |
 | `library-native/` | `appdimens-games-native` — JNI + the C/C++ SDK from [`../native`](../native) |
 | `library-bom/` | `appdimens-games-bom` |
-| `sample/` | demo game (Compose, OpenGL ES, Vulkan surface) |
+| `library-graphics/` | `appdimens-games-graphics` — upscaling, downscaling, frame generation and governor on OpenGL ES 3.0+ |
+| `sample/` | example app: every strategy, custom strategies (code, JSON), resize, physical units, text, window, upscaling, a game in a surface |
 | `benchlab/` | on-device benchmarks |
 
 Other platforms live next to this folder: [`../native`](../native) (C/C++), [`../engines`](../engines) (Unity,
