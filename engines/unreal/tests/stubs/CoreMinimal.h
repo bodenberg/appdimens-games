@@ -9,6 +9,9 @@ typedef int32_t int32; typedef uint32_t uint32; typedef uint8_t uint8; typedef c
 #define TEXT(x) u##x
 #define UCLASS(...)
 #define UENUM(...)
+#define USTRUCT(...)
+#define PLATFORM_ANDROID 0
+#define PLATFORM_IOS 0
 #define UFUNCTION(...)
 #define UPROPERTY(...)
 #define GENERATED_BODY()
@@ -19,6 +22,8 @@ struct FIntPoint { int32 X = 0, Y = 0; FIntPoint() {} FIntPoint(int32 x, int32 y
 struct FMath { template <class T> static T Max(T a, T b) { return a > b ? a : b; } };
 class FString { std::u16string s; public: FString() {} FString(const TCHAR* t) : s(t) {} const TCHAR* operator*() const { return s.c_str(); } };
 class FTCHARToUTF8 { std::string u; public: explicit FTCHARToUTF8(const TCHAR* t) { while (*t) u.push_back((char)*t++); } const char* Get() const { return u.c_str(); } };
+#define TCHAR_TO_ANSI(s) FTCHARToUTF8(s).Get()
+template <class T> struct TArray : std::vector<T> { using std::vector<T>::vector; };
 struct FDelegateHandle { int id = 0; };
 class UObject { public: virtual ~UObject() {} };
 template <class T> const T* GetDefault() { static T d; return &d; }

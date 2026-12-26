@@ -2,7 +2,7 @@
 
   native/include/appdimens/{appdimens.h,appdimens_custom.h,games.h,graphics.h,adapters.h} → Unreal ThirdParty
   dotnet/AppDimens.Games/{Core,Games}.cs  → Unity package Runtime/Core
-  native/tests/golden.json                         → Godot tests
+  native/tests/{golden,graphics-golden}.json       → Godot tests
   LICENSE                                          → every folder that users copy or install on its own
 It also writes the .meta files of the Unity package: Unity ignores a file without one in a package installed from git.
 Use --check in CI to fail when a copy is stale.
@@ -25,6 +25,7 @@ PAIRS = [
     ("dotnet/AppDimens.Games/Games.cs", "engines/unity/com.bodenberg.appdimens.games/Runtime/Core/Games.cs"),
     ("dotnet/AppDimens.Games/Graphics.cs", "engines/unity/com.bodenberg.appdimens.games/Runtime/Core/Graphics.cs"),
     ("native/tests/golden.json", "engines/godot/tests/golden.json"),
+    ("native/tests/graphics-golden.json", "engines/godot/tests/graphics-golden.json"),
     ("LICENSE", "engines/unity/com.bodenberg.appdimens.games/LICENSE.md"),
     ("LICENSE", "engines/godot/addons/appdimens/LICENSE"),
     ("LICENSE", "engines/unreal/AppDimens/LICENSE"),

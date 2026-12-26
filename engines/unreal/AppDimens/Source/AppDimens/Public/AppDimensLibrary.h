@@ -48,6 +48,27 @@ public:
 	UFUNCTION(BlueprintPure, Category = "AppDimens|Upscaling")
 	static float MipBias(EAppDimensUpscaler Upscaler, int32 RenderWidth, int32 DisplayWidth);
 
+	/** Best upscaler for this GPU among the plugins your project enables and that report support on this machine. */
+	UFUNCTION(BlueprintPure, Category = "AppDimens|Upscaling")
+	static EAppDimensUpscaler PickUpscaler(const TArray<EAppDimensUpscaler>& Available);
+
+	/** Best frame generator for this GPU, under the same rule. */
+	UFUNCTION(BlueprintPure, Category = "AppDimens|Frame Generation")
+	static EAppDimensFrameGenerator PickFrameGenerator(const TArray<EAppDimensFrameGenerator>& Available);
+
+	/** Whether frame generation helps, how many frames, and the even rate to render at. SustainedFps is measured with the
+	 *  generator on. MinRenderFps 0 means 40. */
+	UFUNCTION(BlueprintPure, Category = "AppDimens|Frame Generation")
+	static FAppDimensFramePlan PlanFrameGeneration(float SustainedFps, float RefreshHz, int32 MaxMultiplier, float MinRenderFps = 0.f, bool bVariableRefresh = false);
+
+	/** Highest rate up to AchievableFps that divides the refresh rate evenly, so that every frame lasts the same. */
+	UFUNCTION(BlueprintPure, Category = "AppDimens|Frame Generation")
+	static float PacedFps(float RefreshHz, float AchievableFps, float MinFps = 30.f);
+
+	/** Sets t.MaxFPS to the rate of the plan. Turn the generator itself on in the vendor's plugin. */
+	UFUNCTION(BlueprintCallable, Category = "AppDimens|Frame Generation")
+	static void ApplyFramePlan(const FAppDimensFramePlan& Plan);
+
 	/** Distance at which an object of Size (cm) covers TargetPx — resolution/FOV independent LOD thresholds. */
 	UFUNCTION(BlueprintPure, Category = "AppDimens|LOD")
 	static float LodDistance(float Size, float TargetPx, float HorizontalFovDeg, FIntPoint Viewport);

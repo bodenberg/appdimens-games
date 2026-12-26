@@ -8,6 +8,6 @@ public class AppDimens : ModuleRules
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PublicIncludePaths.Add(Path.Combine(ModuleDirectory, "ThirdParty"));
         PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "DeveloperSettings" });
-        PrivateDependencyModuleNames.AddRange(new string[] { "ApplicationCore", "Slate", "SlateCore" });
+        PrivateDependencyModuleNames.AddRange(new string[] { "ApplicationCore", "RHI", "Slate", "SlateCore" });
     }
 }

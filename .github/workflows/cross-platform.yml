@@ -131,6 +131,7 @@ jobs:
       - run: python3 tools/gen_tokens.py --check
       - run: dotnet run --project dotnet/AppDimens.Games.Tests -c Release
       - run: dotnet build engines/unity/tests/UnityCompileCheck.csproj -c Release
+      - run: dotnet build engines/unity/tests/UnityCompileCheck.csproj -c Release -p:Player=android -o out/unity-android
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: bodenberg/appdimens

@@ -12,7 +12,7 @@
  *   - Screen ↔ design ↔ world mapping for input (mouse, touch, gamepad cursor)
  *   - Camera: Hor+ / Vert- / hybrid FOV for 4:3 → 16:9 → 21:9 → 32:9 and portrait, 2D
  *     orthographic size, FOV-consistent mouse/ADS sensitivity
- *   - Upscalers: FSR 1/2/3, DLSS, XeSS, MetalFX, TSR, PSSR, SGSR presets → render resolution,
+ *   - Upscalers: FSR 1/2/3, DLSS, XeSS, MetalFX, TSR, PSSR, SGSR 1/2, Arm ASR/NSS, ANF presets → render resolution,
  *     mip bias, Halton jitter (phase count, pixel + clip offsets), dynamic resolution
  *   - HUD: safe area, TV overscan, ultrawide HUD band, minimum text and touch sizes
  *   - Open world / 3D: resolution- and FOV-independent LOD distances, projected size
@@ -384,7 +384,11 @@ typedef enum adg_upscaler {
     ADG_UPSCALER_METALFX,    /* Apple MetalFX temporal                                   */
     ADG_UPSCALER_TSR,        /* Unreal Temporal Super Resolution                          */
     ADG_UPSCALER_PSSR,       /* PlayStation Spectral Super Resolution                     */
-    ADG_UPSCALER_SGSR,       /* Snapdragon Game Super Resolution (mobile, spatial)        */
+    ADG_UPSCALER_SGSR,       /* Snapdragon Game Super Resolution 1 (mobile, spatial)      */
+    ADG_UPSCALER_SGSR2,      /* Snapdragon Game Super Resolution 2 (mobile, temporal)     */
+    ADG_UPSCALER_ASR,        /* Arm Accuracy Super Resolution (mobile, temporal, FSR 2)   */
+    ADG_UPSCALER_NSS,        /* Arm Neural Super Sampling (Vulkan ML extensions)          */
+    ADG_UPSCALER_ANF,        /* Qualcomm Adreno Neural Fusion Super Resolution            */
     ADG_UPSCALER_COUNT
 } adg_upscaler;
 
@@ -411,6 +415,10 @@ static const float adg__upscale_ratio[ADG_UPSCALER_COUNT][ADG_Q_COUNT] = {
     /* TSR     */ {1.0f, 0.0f, 0.0f, 1.5f, 1.7f, 2.0f, 3.0f},
     /* PSSR    */ {1.0f, 0.0f, 0.0f, 1.5f, 1.7f, 2.0f, 3.0f},
     /* SGSR    */ {1.0f, 0.0f, 1.3f, 1.5f, 1.7f, 2.0f, 0.0f},
+    /* SGSR2   */ {1.0f, 0.0f, 0.0f, 1.5f, 1.7f, 2.0f, 0.0f},
+    /* ASR     */ {1.0f, 0.0f, 0.0f, 1.5f, 1.7f, 2.0f, 0.0f},
+    /* NSS     */ {0.0f, 0.0f, 0.0f, 1.5f, 0.0f, 2.0f, 0.0f}, /* 2x is Arm's recommended ratio */
+    /* ANF     */ {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 2.0f, 0.0f}, /* the SDK offers 2x only        */
 };
 
 /** Per-axis display/render ratio. Unsupported presets fall back to the nearest offered one. */
@@ -446,14 +454,17 @@ AD_INLINE adg_render_size adg_upscale_render_size(adg_upscaler u, adg_upscale_qu
     return adg_render_size_for_scale(display_w, display_h, 1.0f / adg_upscale_ratio(u, q));
 }
 
+/** 1 for upscalers that keep a history and need jitter, depth and motion vectors. */
+AD_INLINE int adg_upscaler_is_temporal(adg_upscaler u) {
+    return u != ADG_UPSCALER_NONE && u != ADG_UPSCALER_FSR1 && u != ADG_UPSCALER_SGSR && (unsigned)u < ADG_UPSCALER_COUNT;
+}
+
 /** Texture LOD (mip) bias for the render/display ratio: temporal upscalers use
- *  log2(render/display) − 1 (FSR 2/3, DLSS, TSR, MetalFX, PSSR); spatial / XeSS use log2(render/display). */
+ *  log2(render/display) − 1 (FSR 2/3, DLSS, TSR, MetalFX, PSSR, SGSR 2, ASR, NSS, ANF); spatial / XeSS use log2(render/display). */
 AD_FN float adg_upscale_mip_bias(adg_upscaler u, uint32_t render_w, uint32_t display_w) {
     if (u == ADG_UPSCALER_NONE || render_w == 0 || display_w == 0 || render_w >= display_w) return 0.0f;
     const float b = adg__log2f((float)render_w / (float)display_w);
-    const int temporal = u == ADG_UPSCALER_FSR2 || u == ADG_UPSCALER_FSR3 || u == ADG_UPSCALER_DLSS ||
-                         u == ADG_UPSCALER_TSR || u == ADG_UPSCALER_METALFX || u == ADG_UPSCALER_PSSR;
-    return temporal ? b - 1.0f : b;
+    return adg_upscaler_is_temporal(u) && u != ADG_UPSCALER_XESS ? b - 1.0f : b;
 }
 
 /** Halton low-discrepancy sequence value for `index` (≥ 1) in `base`. */
@@ -473,11 +484,12 @@ AD_FN int32_t adg_jitter_phase_count(uint32_t render_w, uint32_t display_w) {
 
 typedef struct adg_jitter {
     float px, py;          /* sub-pixel offset in render pixels, [-0.5, 0.5)               */
-    float clip_x, clip_y;  /* offset to add to projection[2][0] / [2][1] (clip space)       */
+    float clip_x, clip_y;  /* the same offset in NDC with +Y up: how far the image must move */
 } adg_jitter;
 
-/** Jitter for frame `frame_index` (Halton 2,3), matching ffxFsr*GetJitterOffset. Add clip_x/clip_y
- *  to the projection matrix's third column (m[8], m[9] column-major) and pass px/py to the upscaler. */
+/** Jitter for frame `frame_index` (Halton 2,3), matching ffxFsr*GetJitterOffset. Call adg_apply_jitter() on the
+ *  projection matrix and pass px/py to the upscaler. (Adding clip_x/clip_y to the third column is right only when
+ *  clip w = +z; with a right-handed projection, where w = -z, it moves the image the opposite way.) */
 AD_FN adg_jitter adg_upscale_jitter(uint32_t frame_index, uint32_t render_w, uint32_t render_h, uint32_t display_w) {
     adg_jitter j;
     const int32_t phases = adg_jitter_phase_count(render_w, display_w);
@@ -487,6 +499,17 @@ AD_FN adg_jitter adg_upscale_jitter(uint32_t frame_index, uint32_t render_w, uin
     j.clip_x = 2.0f * j.px / (float)(render_w ? render_w : 1);
     j.clip_y = -2.0f * j.py / (float)(render_h ? render_h : 1);
     return j;
+}
+
+/** Moves the image of a projection matrix by the jitter: translate(clip_x, clip_y) x projection, as the FSR, DLSS and
+ *  XeSS guides ask. Works for perspective and orthographic, left- and right-handed matrices, in every API. */
+AD_FN void adg_apply_jitter(adg_graphics_api api, float proj16[16], int row_major, const adg_jitter *j) {
+    const float ty = adg_gfx_ndc_y_down(api) ? -j->clip_y : j->clip_y;
+    for (int c = 0; c < 4; c++) {
+        const int x = row_major ? c : c * 4, y = row_major ? 4 + c : c * 4 + 1, w = row_major ? 12 + c : c * 4 + 3;
+        proj16[x] += j->clip_x * proj16[w];
+        proj16[y] += ty * proj16[w];
+    }
 }
 
 /** Dynamic resolution controller (GPU-time driven, damped, quantised to avoid churn). */
@@ -507,7 +530,7 @@ AD_INLINE void adg_dynres_init(adg_dynres *d, float target_ms, float min_scale, 
 
 /** Feeds the last frame's GPU time; returns the per-axis scale to use (cost ∝ scale²). */
 AD_FN float adg_dynres_update(adg_dynres *d, float gpu_ms) {
-    if (!(gpu_ms > 0.0f)) return d->scale;
+    if (!(gpu_ms > 0.0f && gpu_ms < 1e6f)) return d->scale;
     d->gpu_ms_avg = d->gpu_ms_avg > 0.0f ? d->gpu_ms_avg + d->smoothing * (gpu_ms - d->gpu_ms_avg) : gpu_ms;
     const float budget = d->target_ms * d->headroom;
     float want = d->scale * (float)ad_sqrt((ad_real)(budget / d->gpu_ms_avg));

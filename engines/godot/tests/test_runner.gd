@@ -43,8 +43,41 @@ func _initialize() -> void:
 	near(AppDimensGames.halton(1, 3), 1.0 / 3.0, 1e-12, "halton")
 	var d := AppDimensGames.lod_distance(2.0, 100.0, 1.0, 1080.0)
 	near(AppDimensGames.projected_px(2.0, d, 1.0, 1080.0), 100, 1e-6, "lod")
+	_graphics()
 	_custom_strategies()
 	process_frame.connect(_after_first_frame, CONNECT_ONE_SHOT)
+
+func same(got: float, want: float, what: String) -> void:
+	near(got, want, 1e-5 * maxf(1.0, absf(want)), what)
+
+## The decisions of graphics.h, compared with the C library's own output.
+func _graphics() -> void:
+	var g: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/graphics-golden.json"))
+	for r in g.vendors:
+		ok(AppDimensGraphics.vendor_from_name(r[0]) == int(r[1]), "vendor " + r[0])
+	for r in g.ratio:
+		same(AppDimensGames.upscale_ratio(int(r[0]), int(r[1])), r[2], "ratio %s" % [r])
+		same(AppDimensGames.mip_bias(int(r[0]), AppDimensGames.render_size(int(r[0]), int(r[1]), Vector2i(1920, 1080)).x, 1920), r[3], "bias %s" % [r])
+	for r in g.pick:
+		ok(AppDimensGraphics.pick_upscaler(int(r[0]), int(r[1]), int(r[2]), r[4] != 0, r[5] != 0) == int(r[6]), "upscaler %s" % [r])
+		ok(AppDimensGraphics.pick_frame_gen(int(r[0]), int(r[1]), int(r[3]), r[4] != 0) == int(r[7]), "frame generator %s" % [r])
+	for r in g.plan:
+		var p := AppDimensGraphics.plan_frame_gen(r[0], r[1], int(r[2]), r[3], r[4] != 0)
+		ok(p.multiplier == int(r[5]), "plan %s" % [r])
+		same(p.render_fps, r[6], "plan rate %s" % [r])
+		same(p.display_fps, r[7], "plan display %s" % [r])
+		same(p.added_latency_ms, r[9], "plan latency %s" % [r])
+	var governor := AppDimensFrameGovernor.new(120.0, 60.0)
+	for r in g.governor:
+		if r[2] >= 0.0:
+			governor.update_thermal(r[2])
+		for i in int(r[0]):
+			governor.update(r[1] * governor.scale * governor.scale)
+		same(governor.scale, r[3], "governor scale %s" % [r])
+		same(governor.fps, r[4], "governor rate %s" % [r])
+	governor.update_thermal(NAN)
+	ok(governor.thermal > 0.0, "NaN headroom is ignored")
+	ok(AppDimensGraphics.current_api() >= 0 and AppDimensGraphics.engine_upscalers() & 2 == 2, "engine")
 
 func _custom_strategies() -> void:
 	var m := AppDimensMetrics.new(720, 1280, 2, 1.5)

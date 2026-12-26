@@ -77,6 +77,18 @@ int main() {
         CHECK(std::fabs(appdimens::logssp(10) - adg_live_resolve("logssp", 10)) < 1e-4f, "appdimens::logssp");
         CHECK(std::fabs(2.5_ftsdp - adg_live_resolve("ftsdp", 2.5f)) < 1e-4f, "2.5_ftsdp literal");
     }
+    {   // graphics entry points
+        CHECK(adg_gpu_vendor_get(0x5143, nullptr) == ADG_GPU_QUALCOMM && adg_gpu_vendor_get(0, "Mali-G925") == ADG_GPU_ARM, "gpu vendor");
+        CHECK(adg_choose_upscaler(ADG_GPU_ARM, ADG_GFX_VULKAN, ADG_BIT(ADG_UPSCALER_ASR) | ADG_BIT(ADG_UPSCALER_SGSR2), 1, 1) == ADG_UPSCALER_ASR, "choose upscaler");
+        CHECK(adg_choose_framegen(ADG_GPU_ARM, ADG_GFX_OPENGL_ES, 0xFF, 1) == ADG_FG_BUILTIN, "choose generator");
+        adg_framegen_plan plan;
+        adg_framegen_plan_get(60, 120, 2, 0, 0, &plan);
+        CHECK(plan.multiplier == 2 && std::fabs(adg_paced_fps_get(120, 47, 30) - 40) < 1e-3f, "plan");
+        adg_jitter j; adg_jitter_get(3, 1280, 720, 1920, &j);
+        float proj[16]; adg_perspective_get(ADG_GFX_VULKAN, 1, 1.7f, 0.1f, 100, 0, 0, proj);
+        const float before = proj[8]; adg_jitter_projection(ADG_GFX_VULKAN, proj, 0, &j);
+        CHECK(std::fabs(proj[8] - (before - j.clip_x)) < 1e-6f, "right-handed: w = -z");
+    }
     std::printf("%s\n", fails ? "FAILED" : "OK");
     return fails != 0;
 }

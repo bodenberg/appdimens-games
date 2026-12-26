@@ -164,6 +164,25 @@ ADG_API float adg_mip_bias(int32_t u, uint32_t rw, uint32_t dw) { return adg_ups
 ADG_API void adg_jitter_get(uint32_t f, uint32_t rw, uint32_t rh, uint32_t dw, adg_jitter *out) {
     if (out) *out = adg_upscale_jitter(f, rw, rh, dw);
 }
+ADG_API void adg_jitter_projection(int32_t api, float *m, int32_t rm, const adg_jitter *j) {
+    if (m && j) adg_apply_jitter((adg_graphics_api)api, m, rm, j);
+}
+ADG_API int32_t adg_choose_upscaler(int32_t vendor, int32_t api, uint32_t upscalers, int32_t mv, int32_t low) {
+    const adg_device d = {(adg_gpu_vendor)vendor, (adg_graphics_api)api, upscalers, 0, mv, low};
+    return adg_pick_upscaler(&d);
+}
+ADG_API int32_t adg_choose_framegen(int32_t vendor, int32_t api, uint32_t framegens, int32_t mv) {
+    const adg_device d = {(adg_gpu_vendor)vendor, (adg_graphics_api)api, 0, framegens, mv, 0};
+    return adg_pick_framegen(&d);
+}
+ADG_API int32_t adg_gpu_vendor_get(uint32_t id, const char *name) {
+    const adg_gpu_vendor v = adg_gpu_vendor_from_id(id);
+    return v != ADG_GPU_UNKNOWN ? v : adg_gpu_vendor_from_name(name);
+}
+ADG_API void adg_framegen_plan_get(float fps, float hz, int32_t mx, float mn, int32_t vrr, adg_framegen_plan *out) {
+    if (out) *out = adg_plan_framegen(fps, hz, mx, mn, vrr);
+}
+ADG_API float adg_paced_fps_get(float hz, float fps, float mn) { return adg_paced_fps(hz, fps, mn); }
 ADG_API void adg_ortho_get(int32_t api, float l, float t, float r, float b, float n, float f, int32_t rm, float *o) {
     if (o) adg_ortho((adg_graphics_api)api, l, t, r, b, n, f, rm, o);
 }

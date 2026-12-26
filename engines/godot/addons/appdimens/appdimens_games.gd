@@ -5,14 +5,15 @@ extends RefCounted
 
 enum ViewportMode { FIT, FILL, STRETCH, FIT_WIDTH, FIT_HEIGHT, EXPAND, INTEGER }
 enum FovPolicy { HOR_PLUS, VERT_MINUS, HYBRID }
-enum Upscaler { NONE, FSR1, FSR2, FSR3, DLSS, XESS, METALFX, TSR, PSSR, SGSR }
+enum Upscaler { NONE, FSR1, FSR2, FSR3, DLSS, XESS, METALFX, TSR, PSSR, SGSR, SGSR2, ARM_ASR, ARM_NSS, ADRENO_NEURAL_FUSION }
 enum Quality { NATIVE_AA, ULTRA_QUALITY_PLUS, ULTRA_QUALITY, QUALITY, BALANCED, PERFORMANCE, ULTRA_PERFORMANCE }
 
 const _RATIOS := [
 	[1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0], [0.0, 0.0, 1.3, 1.5, 1.7, 2.0, 0.0], [1.0, 0.0, 0.0, 1.5, 1.7, 2.0, 3.0],
 	[1.0, 0.0, 0.0, 1.5, 1.7, 2.0, 3.0], [1.0, 0.0, 0.0, 1.5, 1.7241379, 2.0, 3.0], [1.0, 1.3, 1.5, 1.7, 2.0, 2.3, 3.0],
 	[1.0, 0.0, 1.3, 1.5, 1.7, 2.0, 3.0], [1.0, 0.0, 0.0, 1.5, 1.7, 2.0, 3.0], [1.0, 0.0, 0.0, 1.5, 1.7, 2.0, 3.0],
-	[1.0, 0.0, 1.3, 1.5, 1.7, 2.0, 0.0]]
+	[1.0, 0.0, 1.3, 1.5, 1.7, 2.0, 0.0], [1.0, 0.0, 0.0, 1.5, 1.7, 2.0, 0.0], [1.0, 0.0, 0.0, 1.5, 1.7, 2.0, 0.0],
+	[0.0, 0.0, 0.0, 1.5, 0.0, 2.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0]]
 
 ## Returns {rect: Rect2 (surface px), scale: Vector2, world: Rect2 (visible design units)}.
 static func viewport(mode: int, surface: Vector2, design: Vector2) -> Dictionary:
@@ -85,7 +86,7 @@ static func apply_camera_fov(cam: Camera3D, policy: int, design_vfov_deg: float,
 	cam.fov = rad_to_deg(fov_for_aspect(policy, deg_to_rad(design_vfov_deg), design_aspect, size.x / size.y, deg_to_rad(max_hfov_deg)))
 
 static func upscale_ratio(upscaler: int, quality: int) -> float:
-	var u := clampi(upscaler, 0, 9)
+	var u := clampi(upscaler, 0, _RATIOS.size() - 1)
 	var q := clampi(quality, 0, 6)
 	for d in 7:
 		var a := q - d
@@ -104,8 +105,11 @@ static func mip_bias(upscaler: int, render_w: int, display_w: int) -> float:
 	if upscaler == Upscaler.NONE or render_w <= 0 or display_w <= 0 or render_w >= display_w:
 		return 0.0
 	var b := log(float(render_w) / float(display_w)) / log(2.0)
-	var temporal := upscaler in [Upscaler.FSR2, Upscaler.FSR3, Upscaler.DLSS, Upscaler.TSR, Upscaler.METALFX, Upscaler.PSSR]
-	return b - 1.0 if temporal else b
+	return b - 1.0 if is_temporal(upscaler) and upscaler != Upscaler.XESS else b
+
+## True for upscalers that keep a history and need jitter, depth and motion vectors.
+static func is_temporal(upscaler: int) -> bool:
+	return upscaler > Upscaler.FSR1 and upscaler <= Upscaler.ADRENO_NEURAL_FUSION and upscaler != Upscaler.SGSR
 
 static func halton(index: int, base: int) -> float:
 	var f := 1.0
@@ -116,7 +120,7 @@ static func halton(index: int, base: int) -> float:
 		index = index / base
 	return r
 
-## Configures a Viewport's 3D scaling for a preset: FSR1/SGSR → FSR, FSR2/3/DLSS/XeSS/TSR → FSR2
+## Configures a Viewport's 3D scaling for a preset: FSR1/SGSR → FSR, every other temporal one → FSR2
 ## (Godot's built-in temporal upscaler), MetalFX → METALFX_TEMPORAL when the engine has it (4.4+).
 static func configure_3d_scaling(vp: Viewport, upscaler: int, quality: int, sharpness := 0.2) -> void:
 	vp.scaling_3d_scale = 1.0 / upscale_ratio(upscaler, quality)

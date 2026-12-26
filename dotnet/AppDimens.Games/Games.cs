@@ -7,7 +7,7 @@ namespace AppDimens.Games
     public enum ViewportMode { Fit = 0, Fill, Stretch, FitWidth, FitHeight, Expand, Integer }
     public enum GraphicsApi { OpenGL = 0, OpenGLES, WebGL, Vulkan, D3D11, D3D12, Metal, WebGPU }
     public enum FovPolicy { HorPlus = 0, VertMinus, Hybrid }
-    public enum Upscaler { None = 0, Fsr1, Fsr2, Fsr3, Dlss, Xess, MetalFx, Tsr, Pssr, Sgsr }
+    public enum Upscaler { None = 0, Fsr1, Fsr2, Fsr3, Dlss, Xess, MetalFx, Tsr, Pssr, Sgsr, Sgsr2, ArmAsr, ArmNss, AdrenoNeuralFusion }
     public enum UpscaleQuality { NativeAA = 0, UltraQualityPlus, UltraQuality, Quality, Balanced, Performance, UltraPerformance }
     public enum DeviceClass { Phone = 0, Tablet, Handheld, Desktop, Tv, Vr }
 
@@ -166,12 +166,13 @@ namespace AppDimens.Games
         static readonly float[,] Ratios = {
             {1f,1f,1f,1f,1f,1f,1f}, {0f,0f,1.3f,1.5f,1.7f,2f,0f}, {1f,0f,0f,1.5f,1.7f,2f,3f}, {1f,0f,0f,1.5f,1.7f,2f,3f},
             {1f,0f,0f,1.5f,1.7241379f,2f,3f}, {1f,1.3f,1.5f,1.7f,2f,2.3f,3f}, {1f,0f,1.3f,1.5f,1.7f,2f,3f},
-            {1f,0f,0f,1.5f,1.7f,2f,3f}, {1f,0f,0f,1.5f,1.7f,2f,3f}, {1f,0f,1.3f,1.5f,1.7f,2f,0f} };
+            {1f,0f,0f,1.5f,1.7f,2f,3f}, {1f,0f,0f,1.5f,1.7f,2f,3f}, {1f,0f,1.3f,1.5f,1.7f,2f,0f},
+            {1f,0f,0f,1.5f,1.7f,2f,0f}, {1f,0f,0f,1.5f,1.7f,2f,0f}, {0f,0f,0f,1.5f,0f,2f,0f}, {0f,0f,0f,0f,0f,2f,0f} };
 
         public static float Ratio(Upscaler u, UpscaleQuality q)
         {
             int ui = (int)u, qi = (int)q;
-            if (ui < 0 || ui > 9) ui = 0;
+            if (ui < 0 || ui >= Ratios.GetLength(0)) ui = 0;
             if (qi < 0 || qi > 6) qi = 3;
             for (int d = 0; d < 7; d++)
             {
@@ -194,8 +195,20 @@ namespace AppDimens.Games
         {
             if (u == Upscaler.None || renderW <= 0 || displayW <= 0 || renderW >= displayW) return 0;
             float b = (float)(Math.Log((double)renderW / displayW) / Math.Log(2.0));
-            bool temporal = u == Upscaler.Fsr2 || u == Upscaler.Fsr3 || u == Upscaler.Dlss || u == Upscaler.Tsr || u == Upscaler.MetalFx || u == Upscaler.Pssr;
-            return temporal ? b - 1f : b;
+            return IsTemporal(u) && u != Upscaler.Xess ? b - 1f : b;
+        }
+
+        /// <summary>True for upscalers that keep a history and need jitter, depth and motion vectors.</summary>
+        public static bool IsTemporal(Upscaler u) { return u > Upscaler.Fsr1 && u <= Upscaler.AdrenoNeuralFusion && u != Upscaler.Sgsr; }
+
+        /// <summary>Render size for supersampling: factor 1 … 4 per axis, limited by the largest texture of the GPU (0 = no limit).</summary>
+        public static RenderSize Supersample(int displayW, int displayH, float factor, int maxTexture = 0)
+        {
+            int longest = Math.Max(displayW, displayH);
+            if (!(factor > 1)) factor = 1;
+            if (factor > 4) factor = 4;
+            if (maxTexture > 0 && longest > 0 && longest * factor > maxTexture) factor = (float)maxTexture / longest;
+            return new RenderSize { Width = Math.Max(1, (int)(displayW * factor + 0.5f)), Height = Math.Max(1, (int)(displayH * factor + 0.5f)), Scale = factor };
         }
 
         public static float Halton(int index, int b)
@@ -218,6 +231,21 @@ namespace AppDimens.Games
             j.ClipX = 2f * j.Px / Math.Max(renderW, 1); j.ClipY = -2f * j.Py / Math.Max(renderH, 1);
             return j;
         }
+
+        /// <summary>
+        /// Moves the image of a projection matrix by the jitter: translate(ClipX, ClipY) × projection. (Adding ClipX/ClipY to the
+        /// third column is right only when clip w = +z; right-handed projections would move the opposite way.)
+        /// </summary>
+        public static void ApplyJitter(GraphicsApi api, float[] projection, Jitter j, bool rowMajor = false)
+        {
+            float ty = Gfx.NdcYDown(api) ? -j.ClipY : j.ClipY;
+            for (int c = 0; c < 4; c++)
+            {
+                float w = projection[rowMajor ? 12 + c : c * 4 + 3];
+                projection[rowMajor ? c : c * 4] += j.ClipX * w;
+                projection[rowMajor ? 4 + c : c * 4 + 1] += ty * w;
+            }
+        }
     }
 
     /// <summary>GPU-time driven dynamic resolution (damped, quantised).</summary>
@@ -226,10 +254,12 @@ namespace AppDimens.Games
         public float TargetMs, MinScale, MaxScale, Smoothing = 0.2f, Headroom = 0.92f, Step = 1f / 64f;
         public float Scale { get; private set; }
         float _avg;
+        /// <summary>Damped GPU time.</summary>
+        public float AverageMs { get { return _avg; } }
         public DynamicResolution(float targetMs, float minScale = 0.5f, float maxScale = 1f) { TargetMs = targetMs; MinScale = minScale; MaxScale = maxScale; Scale = maxScale; }
         public float Update(float gpuMs)
         {
-            if (!(gpuMs > 0)) return Scale;
+            if (!(gpuMs > 0 && gpuMs < 1e6f)) return Scale;
             _avg = _avg > 0 ? _avg + Smoothing * (gpuMs - _avg) : gpuMs;
             float want = Scale * (float)Math.Sqrt(TargetMs * Headroom / _avg);
             if (want > Scale) want = Scale + (want - Scale) * 0.25f;

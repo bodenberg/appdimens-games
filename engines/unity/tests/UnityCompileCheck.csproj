@@ -5,6 +5,8 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <DefineConstants>UNITY_2019_4_OR_NEWER;UNITY_STANDALONE_LINUX</DefineConstants>
+    <!-- -p:Player=android: the code that only exists in an Android build of a recent Unity. -->
+    <DefineConstants Condition="'$(Player)' == 'android'">UNITY_2019_4_OR_NEWER;UNITY_2022_2_OR_NEWER;UNITY_ANDROID</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="stubs/*.cs" />
