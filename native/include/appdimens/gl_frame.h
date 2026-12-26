@@ -213,15 +213,16 @@ AD_FN void adg_gl_downscale(adg_gl *g, GLuint color, uint32_t render_w, uint32_t
 AD_FN GLuint adg_gl_temporal(adg_gl *g, const adg_frame *f, const float *reproject16, int still, GLuint color, GLuint depth, GLuint motion) {
     adg_shader_params p;
     const GLenum format = f->hdr ? GL_RGBA16F : GL_RGBA8;
-    int now, made;
+    int now, made, new_motion;
     now = g->history_index ^ 1;
-    adg__gl_target(&g->motion_edge[0], GL_RGBA16F, f->render_w, f->render_h);
-    adg__gl_target(&g->motion_edge[1], GL_RGBA16F, f->render_w, f->render_h);
+    new_motion = adg__gl_target(&g->motion_edge[0], GL_RGBA16F, f->render_w, f->render_h);
+    new_motion |= adg__gl_target(&g->motion_edge[1], GL_RGBA16F, f->render_w, f->render_h);
     made = adg__gl_target(&g->history[0], format, f->display_w, f->display_h);
     made |= adg__gl_target(&g->history[1], format, f->display_w, f->display_h);
     if (made) g->history_valid = 0;
     adg_params_temporal(&p, f, ADG_GFX_OPENGL_ES, reproject16, still);
     if (!g->history_valid) p.v[6][2] = 1.0f;
+    if (new_motion) p.v[7][3] = 1.0f;
     if (!adg__gl_into(g, &g->motion_edge[now])) return 0;
     adg__gl_texture(0, depth, g->nearest);
     adg__gl_texture(1, motion, g->nearest);

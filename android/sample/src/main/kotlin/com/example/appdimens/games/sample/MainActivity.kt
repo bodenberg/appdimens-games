@@ -22,8 +22,8 @@ import com.appdimens.games.code.sdpa
 import com.appdimens.games.core.GameScreen
 
 /**
- * [EN] Sample launcher — demonstrates the three game backends.
- * [PT] Launcher de exemplo — demonstra os três backends de jogo.
+ * [EN] Sample launcher — opens every example.
+ * [PT] Launcher de exemplo — abre todos os exemplos.
  */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -40,18 +40,26 @@ class MainActivity : ComponentActivity() {
                     .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Title("AppDimens Games 3.0")
-                Subtitle("Unified scaling for Android games — Compose · OpenGL ES · Vulkan")
+                Title("AppDimens Games")
+                Subtitle("Sizes, upscaling and frame generation for Android games")
 
                 Spacer(Modifier.height(32.dp))
-                DemoButton("🎮 Compose Game (2D canvas + HUD)") {
+                ShowcasePage.entries.forEach { page ->
+                    DemoButton(page.title) {
+                        startActivity(Intent(this@MainActivity, ShowcaseActivity::class.java).putExtra(ShowcaseActivity.PAGE, page.name))
+                    }
+                }
+                DemoButton("3D: upscaling and frame generation") {
+                    startActivity(Intent(this@MainActivity, UpscalingActivity::class.java))
+                }
+                DemoButton("2D game in Compose") {
                     startActivity(Intent(this@MainActivity, ComposeGameActivity::class.java))
                 }
-                DemoButton("🖼️ OpenGL ES Game (native loop)") {
+                DemoButton("2D game in OpenGL ES") {
                     startActivity(Intent(this@MainActivity, GlGameActivity::class.java))
                 }
-                DemoButton("🔥 Vulkan Surface (swapchain resize)") {
-                    startActivity(Intent(this@MainActivity, VulkanGameActivity::class.java))
+                DemoButton("Surface loop with the C++ kernels") {
+                    startActivity(Intent(this@MainActivity, SurfaceGameActivity::class.java))
                 }
 
                 Spacer(Modifier.height(32.dp))

@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <uses-feature android:glEsVersion="0x00020000" android:required="true" />
-    <uses-feature android:name="android.hardware.vulkan.version" android:required="false" />
+    <uses-feature android:glEsVersion="0x00030000" android:required="true" />
 
     <application
-        android:label="AppDimens Games 3.0 Sample"
+        android:label="AppDimens Games"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
 
@@ -21,17 +20,32 @@
         </activity>
 
         <activity
+            android:name=".ShowcaseActivity"
+            android:exported="true"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode|fontScale" />
+
+        <activity
+            android:name=".UpscalingActivity"
+            android:exported="true"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode|fontScale" />
+
+        <activity
             android:name=".GlGameActivity"
+            android:exported="true"
             android:resizeableActivity="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode" />
 
         <activity
             android:name=".ComposeGameActivity"
+            android:exported="true"
             android:resizeableActivity="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode" />
 
         <activity
-            android:name=".VulkanGameActivity"
+            android:name=".SurfaceGameActivity"
+            android:exported="true"
             android:resizeableActivity="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode" />
     </application>

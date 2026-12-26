@@ -85,6 +85,10 @@ jobs:
           cmake --build build --target adg_test_gl_frame adg_test_graphics
           ctest --test-dir build -R "gl_frame|graphics" --output-on-failure
           cc -std=c99 -g -O1 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -fno-sanitize-recover=all -Inative/include native/tests/test_graphics.c -o graphics -lm && ./graphics
+      - name: the results the other languages are checked against are current
+        run: |
+          cc -std=c99 -Inative/include native/tools/graphics_golden.c -o golden -lm
+          ./golden | diff - native/tests/graphics-golden.json
       - name: adapters match the headers of FSR, XeSS, DLSS, Streamline, Arm and Qualcomm
         run: native/tests/adapters/check_adapters.sh "$RUNNER_TEMP/sdk"
 

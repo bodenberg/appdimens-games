@@ -10,22 +10,15 @@ import com.appdimens.games.core.GameScreen
 import com.appdimens.games.jni.NativeBridge
 
 /**
- * [EN] Vulkan-surface demo: minimal, dependency-free swapchain surface that clears to an
- * animated color. It exercises the two critical games requirements without a full engine:
- * 1) surface resize handling — `surfaceChanged` republishes metrics (auto-adjust), and
- * 2) render-thread access — kernels run lock-free from the Choreographer thread.
+ * [EN] The surface side of a Vulkan or custom C++ renderer, without the renderer: it publishes the metrics on every
+ * `surfaceChanged`, runs the native kernels from the frame callback and fills the surface with a colour. A real engine puts
+ * its swapchain here; `adg_native_viewport()` of `appdimens/graphics.h` has the memory layout of `VkViewport`.
  *
- * The viewport math produced here (`render.viewportRect` in C++) is exactly what a real
- * Vulkan pipeline consumes as `VkViewport`; the native header ships it ready-made.
- *
- * [PT] Demo de superfície Vulkan: swapchain mínimo que limpa a tela com cor animada.
- * Exercita os dois requisitos críticos: 1) resize da superfície — `surfaceChanged`
- * republica as métricas; 2) acesso da thread de render — kernels lock-free.
- *
- * A matemática de viewport produzida aqui é exatamente o `VkViewport` de um pipeline
- * real; o header nativo já entrega pronta.
+ * [PT] O lado da superfície de um renderizador Vulkan ou C++, sem o renderizador: publica as métricas a cada
+ * `surfaceChanged`, chama os kernels nativos no callback de quadro e pinta a superfície. Um motor real cria a swapchain aqui;
+ * `adg_native_viewport()`, de `appdimens/graphics.h`, tem o mesmo layout de memória de `VkViewport`.
  */
-class VulkanGameActivity : Activity(), SurfaceHolder.Callback2, Choreographer.FrameCallback {
+class SurfaceGameActivity : Activity(), SurfaceHolder.Callback2, Choreographer.FrameCallback {
 
     private lateinit var surfaceView: SurfaceView
     private var running = false
@@ -101,7 +94,7 @@ class VulkanGameActivity : Activity(), SurfaceHolder.Callback2, Choreographer.Fr
         if (frameTimeNanos - fpsWindowStart >= 1_000_000_000L) {
             // Exercise the JNI kernel path too (same math, native hub).
             val nativePx = if (NativeBridge.isAvailable) NativeBridge.scaled(48f) else 0f
-            title = "Vulkan · ${fpsFrames} FPS · scale=${"%.2f".format(factor)}" +
+            title = "Surface · ${fpsFrames} FPS · scale=${"%.2f".format(factor)}" +
                 if (nativePx > 0f) " · native48=${"%.1f".format(nativePx)}px" else " · native off"
             fpsFrames = 0; fpsWindowStart = frameTimeNanos
         }

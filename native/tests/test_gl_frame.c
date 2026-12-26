@@ -174,8 +174,8 @@ static void test_downscale(adg_gl *g) {
 }
 
 /* 40 frames of temporal upscaling 2x; returns the quality of the last one. */
-static double temporal(adg_gl *g, float speed, int jitter_sign, int reverse, int use_matrix, const char *name) {
-    const uint32_t rw = W / 2, rh = H / 2;
+static double temporal(adg_gl *g, float speed, int jitter_sign, int reverse, int use_matrix, int dynamic, const char *name) {
+    uint32_t rw = W / 2, rh = H / 2;
     image low = image_make(rw + 20, rh + 12, 1), out = image_make(W, H, 0);
     uint8_t *ref;
     double s;
@@ -186,7 +186,9 @@ static double temporal(adg_gl *g, float speed, int jitter_sign, int reverse, int
     f.reverse_z = reverse;
     adg_gl_shutdown(g); adg_gl_init(g, "#version 300 es\n");
     for (uint32_t i = 0; i < 40; i++) {
-        adg_jitter j = adg_upscale_jitter(i, rw, rh, W);
+        adg_jitter j;
+        if (dynamic) { rw = W / 2 - (i % 4) * 4; rh = H / 2 - (i % 4) * 2; f.render_w = rw; f.render_h = rh; } /* a governor at work */
+        j = adg_upscale_jitter(i, rw, rh, W);
         float m[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
         const float now = (float)i / 8;
         draw_scene(&low, rw, rh, now, i ? now - 0.125f : now, speed, reverse, &j);
@@ -213,16 +215,19 @@ static void test_temporal(adg_gl *g) {
     const uint32_t rw = W / 2, rh = H / 2;
     image low = image_make(rw, rh, 1), out = image_make(W, H, 0);
     uint8_t *ref = truth(39.0f / 8, 1), *ref0 = truth(39.0f / 8, 0);
-    double base, base0, still, moving, wrong, reverse, matrix;
+    double base, base0, still, moving, wrong, reverse, matrix, dynamic;
     draw_scene(&low, rw, rh, 39.0f / 8, 0, 1, 0, NULL); bilinear(&low, rw, rh, &out); base = score(out.fbo, ref); dump("temporal_base", out.fbo);
     draw_scene(&low, rw, rh, 39.0f / 8, 0, 0, 0, NULL); bilinear(&low, rw, rh, &out); base0 = score(out.fbo, ref0);
-    still = temporal(g, 0, 1, 0, 0, "temporal_still");
-    moving = temporal(g, 1, 1, 0, 0, "temporal_moving");
-    wrong = temporal(g, 0, -1, 0, 0, NULL);
-    reverse = temporal(g, 1, 1, 1, 0, NULL);
-    matrix = temporal(g, 0, 1, 0, 1, NULL);
+    still = temporal(g, 0, 1, 0, 0, 0, "temporal_still");
+    moving = temporal(g, 1, 1, 0, 0, 0, "temporal_moving");
+    wrong = temporal(g, 0, -1, 0, 0, 0, NULL);
+    reverse = temporal(g, 1, 1, 1, 0, 0, NULL);
+    matrix = temporal(g, 0, 1, 0, 1, 0, NULL);
+    dynamic = temporal(g, 1, 1, 0, 0, 1, NULL);
     printf("temporal 2x: still: bilinear %.2f dB, SGSR 2 %.2f; moving: bilinear %.2f, SGSR 2 %.2f\n", base0, still, base, moving);
-    printf("temporal 2x: jitter with the wrong sign %.2f, reversed depth %.2f, camera matrix %.2f\n", wrong, reverse, matrix);
+    printf("temporal 2x: jitter with the wrong sign %.2f, reversed depth %.2f, camera matrix %.2f, dynamic resolution %.2f\n", wrong, reverse, matrix, dynamic);
+    /* the last frame is 4 % smaller, which alone costs 0.6 dB */
+    TRUE_(dynamic > moving - 1.0, "changing the render size keeps the detail");
     TRUE_(still > base0 + 3, "still scene gains detail"); TRUE_(moving > base + 1.5, "moving scene gains detail");
     TRUE_(still > wrong + 1, "jitter sign matters and is right");
     TRUE_(fabs(reverse - moving) < 0.3, "reversed depth gives the same image"); TRUE_(fabs(matrix - still) < 0.1, "camera matrix = motion vectors");

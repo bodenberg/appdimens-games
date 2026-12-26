@@ -25,7 +25,8 @@ void main() {
     float speed = length(mde.xy * uParam[4].zw);
     // The history belongs to another surface when that surface moved differently: more than about 2 display pixels.
     float change = 0.5 * length((textureLod(uMotionBefore, clamp(previous, 0.0, 1.0), 0.0).xy - mde.xy) * uParam[4].zw);
-    float uncovered = smoothstep(1.5, 4.0, change - 0.125 * speed);
+    // uParam[7].w = 1: that texture is new (the render size changed), so there is nothing to compare with.
+    float uncovered = uParam[7].w > 0.5 ? 0.0 : smoothstep(1.5, 4.0, change - 0.125 * speed);
     float bias = 0.5 * mix(uParam[5].z, max(1.0, 0.3 + 0.3 * uParam[5].z), 0.25 * edge);
     float bias2 = bias * bias;
     float curve = mix(-2.0, -3.0, clamp(speed * 0.02, 0.0, 1.0));

@@ -62,6 +62,10 @@ for n in names:
     k.append("    public const val %s: String = \"\"\"%s\n\"\"\"" % ("_".join(p).upper(), body))
 k.append("}\n")
 out[KOTLIN] = "\n".join(k)
+# The notices travel inside the AAR and end up in the app.
+for n in sorted(os.listdir(os.path.join(ROOT, "native/shaders/licenses"))):
+    with open(os.path.join(ROOT, "native/shaders/licenses", n), encoding="utf-8") as f:
+        out["android/library-graphics/src/main/resources/META-INF/licenses/appdimens-games-graphics/" + n] = f.read()
 
 if "--gl" in sys.argv:
     folder = sys.argv[sys.argv.index("--gl") + 1]

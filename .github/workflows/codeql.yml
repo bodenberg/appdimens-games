@@ -50,6 +50,7 @@ jobs:
                  :library-fill:assembleRelease \
                  :library-fit:assembleRelease \
                  :library-fluid:assembleRelease \
+                 :library-graphics:assembleRelease \
                  :library-interpolated:assembleRelease \
                  :library-logarithmic:assembleRelease \
                  :library-percent:assembleRelease \
