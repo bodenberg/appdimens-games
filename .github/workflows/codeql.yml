@@ -26,16 +26,15 @@ jobs:
       matrix:
         language: [java-kotlin, cpp]
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Toolchain da daemon JVM do projeto = 25 (gradle/gradle-daemon-jvm.properties).
-      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '25'
       - if: matrix.language == 'java-kotlin'
-        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
-        with: { gradle-version: "9.5.0" }
-      - uses: github/codeql-action/init@c4dd10e44af883a891fe31ced449bcb4a6728b9b # v3
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: ${{ matrix.language }}
       # Todos os módulos Kotlin publicados (o módulo nativo fica fora aqui:
@@ -44,7 +43,7 @@ jobs:
         if: matrix.language == 'java-kotlin'
         working-directory: android
         run: |
-          gradle :library:assembleRelease \
+          ./gradlew :library:assembleRelease \
                  :library-auto:assembleRelease \
                  :library-density:assembleRelease \
                  :library-diagonal:assembleRelease \
@@ -66,6 +65,6 @@ jobs:
             -I android/library-native/src/main/cpp/include \
             -I "$JAVA_HOME/include" -I "$JAVA_HOME/include/linux" \
             android/library-native/src/main/cpp/jni/appdimens_games_jni.cpp
-      - uses: github/codeql-action/analyze@c4dd10e44af883a891fe31ced449bcb4a6728b9b # v3
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: /language:${{ matrix.language }}

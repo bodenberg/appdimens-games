@@ -6,9 +6,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   android:
@@ -16,12 +19,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # O projeto fixa o toolchain da daemon JVM em 25 (gradle/gradle-daemon-jvm.properties).
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with: { distribution: temurin, java-version: "25" }
-      - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: "9.5.0" }
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       # Sem android-actions/setup-android nem sdkmanager: o cmdline-tools disponível no
       # runner (16.0) não lê mais o repositório remoto do SDK ("Failed to find package
       # 'tools'" / "'platforms;android-37'"). O SDK pré-instalado do runner (ANDROID_HOME)
@@ -31,4 +33,4 @@ jobs:
         # Agregação em android/ cobre todos os módulos Android (library* + sample + benchlab).
         # Variantes debug e release exercitam R8 do sample e o build nativo (JNI/C++).
         working-directory: android
-        run: gradle assembleDebug assembleRelease testDebugUnitTest --no-daemon
+        run: ./gradlew assembleDebug assembleRelease testDebugUnitTest --no-daemon

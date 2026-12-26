@@ -1,12 +1,21 @@
 version: 2
 updates:
+  # Gradle, AGP and Kotlin only work in matching versions, so they arrive in one pull request.
   - package-ecosystem: gradle
     directory: /android
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    groups:
+      android-toolchain:
+        patterns: ["*"]
+        update-types: [minor, patch]
+  # init and analyze of codeql-action must be the same version; one pull request keeps them together.
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    groups:
+      actions:
+        patterns: ["*"]

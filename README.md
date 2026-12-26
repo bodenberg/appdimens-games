@@ -161,8 +161,8 @@ implementation(platform("io.github.bodenberg:appdimens-games-bom:3.3.0"))
 | Requirement | Version |
 |---|---|
 | minSdk / compileSdk | **24 / 37** |
-| AGP / Kotlin / JDK (bytecode) | 9.3.1 / 2.4.10 / 17 |
-| Gradle (build of this repo) | 9.5.0 (daemon JVM 25) |
+| AGP / Kotlin / JDK (bytecode) | 9.5.1 / 2.4.21 / 17 |
+| Gradle (build of this repo) | 9.9.1 (daemon JVM 25) |
 | Jetpack Compose | any version — `compileOnly`, bring your own `compose-bom` |
 
 ---
