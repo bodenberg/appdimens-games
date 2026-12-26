@@ -1,0 +1,13 @@
+{
+  "FileVersion": 3,
+  "EngineAssociation": "5.4",
+  "Category": "",
+  "Description": "AppDimens Games example app",
+  "AdditionalPluginDirectories": ["../AppDimens"],
+  "Modules": [
+    { "Name": "AppDimensDemo", "Type": "Runtime", "LoadingPhase": "Default" }
+  ],
+  "Plugins": [
+    { "Name": "AppDimens", "Enabled": true }
+  ]
+}

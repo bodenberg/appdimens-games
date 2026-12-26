@@ -5,3 +5,4 @@ inline FDynamicRHI GStubRHI;
 inline FDynamicRHI* GDynamicRHI = &GStubRHI;
 inline uint32 GRHIVendorId = 0x10DE;
 inline FString GRHIAdapterName;
+inline uint32 RHIGetGPUFrameCycles(uint32 = 0) { return 30000; } // 30 ms

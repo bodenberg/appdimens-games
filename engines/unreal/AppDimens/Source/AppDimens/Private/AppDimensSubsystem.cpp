@@ -2,7 +2,16 @@
 #include "AppDimensSettings.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
+#include "HAL/PlatformApplicationMisc.h"
 #include "UnrealClient.h"
+
+// Physical DPI for the mm, cm and inch helpers. Desktops rarely know it: there Windows' 96 per 100% is the best guess.
+static float ScreenDpi()
+{
+	int32 Density = 0;
+	if (FPlatformApplicationMisc::GetPhysicalScreenDensity(Density) != EScreenPhysicalAccuracy::Unknown && Density > 0) return (float)Density;
+	return 96.f * FPlatformApplicationMisc::GetDPIScaleFactorAtPoint(0.f, 0.f);
+}
 
 static ad_metrics MakeMetrics(FIntPoint SizePx, float TextScale)
 {
@@ -12,6 +21,7 @@ static ad_metrics MakeMetrics(FIntPoint SizePx, float TextScale)
 	Surface.mode = ADG_SCALE_REFERENCE;
 	Surface.param = S ? S->ReferenceShortSide : 1080.f;
 	Surface.font_scale = TextScale;
+	Surface.dpi = ScreenDpi();
 	ad_metrics M;
 	adg_metrics_from_surface(&M, &Surface);
 	return M;
@@ -48,8 +58,9 @@ void UAppDimensSubsystem::OnViewportResized(FViewport* Viewport, uint32 /*Unused
 void UAppDimensSubsystem::Publish(FIntPoint SizePx)
 {
 	if (SizePx.X <= 0 || SizePx.Y <= 0) return;
-	const ad_metrics Next = MakeMetrics(SizePx, TextScale);
+	ad_metrics Next = MakeMetrics(SizePx, TextScale);
 	if (ad_metrics_same(&Next, &M)) return;
+	Next.generation = M.generation + 1; // the custom strategies remember their result per snapshot and generation
 	M = Next;
 	Size = SizePx;
 	OnChanged.Broadcast(Size);
@@ -60,7 +71,9 @@ void UAppDimensSubsystem::SetViewportSize(FIntPoint SizePx) { Publish(SizePx); }
 void UAppDimensSubsystem::SetTextScale(float Scale)
 {
 	TextScale = Scale > 0.f ? Scale : 1.f;
-	M = MakeMetrics(Size, TextScale);
+	ad_metrics Next = MakeMetrics(Size, TextScale);
+	Next.generation = M.generation + 1;
+	M = Next;
 	OnChanged.Broadcast(Size);
 }
 

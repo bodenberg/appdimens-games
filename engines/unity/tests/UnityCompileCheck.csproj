@@ -12,5 +12,8 @@
     <Compile Include="stubs/*.cs" />
     <Compile Include="../com.bodenberg.appdimens.games/Runtime/**/*.cs" />
     <Compile Include="../com.bodenberg.appdimens.games/Samples~/Basic/*.cs" />
+    <!-- The example app and the custom strategies it uses -->
+    <Compile Include="../demo/Assets/**/*.cs" />
+    <Compile Include="../../../dotnet/dropin/AppDimensGames/*.cs" LinkBase="custom" />
   </ItemGroup>
 </Project>

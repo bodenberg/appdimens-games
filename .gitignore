@@ -21,3 +21,20 @@ engines/**/bin/
 engines/**/obj/
 # Godot import cache
 engines/godot/.godot/
+# Unity demo: Unity creates everything but the sources
+engines/unity/demo/*
+!engines/unity/demo/Assets/
+!engines/unity/demo/Packages/
+!engines/unity/demo/ProjectSettings/
+!engines/unity/demo/README.md
+engines/unity/demo/Assets/**/*.meta
+engines/unity/demo/Packages/packages-lock.json
+engines/unity/demo/ProjectSettings/*
+!engines/unity/demo/ProjectSettings/ProjectVersion.txt
+# Unreal demo
+engines/unreal/Demo/Binaries/
+engines/unreal/Demo/Intermediate/
+engines/unreal/Demo/Saved/
+engines/unreal/Demo/DerivedDataCache/
+engines/unreal/*/Binaries/
+engines/unreal/*/Intermediate/
