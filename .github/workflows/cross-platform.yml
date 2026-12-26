@@ -1,8 +1,16 @@
 name: cross-platform (native, engines, .NET)
 on:
   push:
+    branches: [ main ]
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cross-platform-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CONFORMANCE_KIT: 8939c4127c8d557fbb13186ad537576a9407e872 # bodenberg/appdimens: the shared cases every library passes
@@ -13,8 +21,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: { python-version: "3.10" }
       - name: Formula oracle audit
         run: python3 tools/oracle.py
@@ -24,8 +32,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: bodenberg/appdimens
           ref: ${{ env.CONFORMANCE_KIT }}
@@ -50,8 +58,9 @@ jobs:
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Vulkan headers (layout check)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libvulkan-dev
@@ -62,8 +71,9 @@ jobs:
   windows-on-linux:
     name: Windows build under Wine (Proton path)
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: sudo apt-get update && sudo apt-get install -y mingw-w64 wine64
       - run: cmake -S native -B build-win -DCMAKE_TOOLCHAIN_FILE=cmake-mingw64.cmake
         working-directory: .
@@ -77,25 +87,27 @@ jobs:
   ios-android:
     name: Cross builds (iOS, Android NDK, WebAssembly)
     runs-on: macos-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: cmake -S native -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DAPPDIMENS_GAMES_TESTS=OFF && cmake --build build-ios --config Release
       - run: cmake -S native -B build-android -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DAPPDIMENS_GAMES_TESTS=OFF && cmake --build build-android
-      - uses: mymindstorm/setup-emsdk@v14
+      - uses: mymindstorm/setup-emsdk@4528d102f7230f0e7b276855c01ea1159be0e984 # v16
       - run: emcmake cmake -S native -B build-wasm -DAPPDIMENS_GAMES_TESTS=OFF && cmake --build build-wasm
 
   dotnet:
     name: C# core + Unity package compile check
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with: { dotnet-version: "8.0.x" }
       - run: python3 tools/sync_bindings.py --check
       - run: python3 tools/gen_tokens.py --check
       - run: dotnet run --project dotnet/AppDimens.Games.Tests -c Release
       - run: dotnet build engines/unity/tests/UnityCompileCheck.csproj -c Release
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: bodenberg/appdimens
           ref: ${{ env.CONFORMANCE_KIT }}
@@ -111,8 +123,9 @@ jobs:
   unreal-stub:
     name: Unreal plugin (API stubs, no engine)
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: |
           P=engines/unreal/AppDimens/Source/AppDimens
           for f in $P/Private/*.cpp; do clang++ -std=c++20 -Wall -Wextra -Werror -Wno-unused-parameter -fsyntax-only -Iengines/unreal/tests/stubs -I$P/Public -I$P/ThirdParty $f; done
@@ -121,14 +134,15 @@ jobs:
   godot:
     name: Godot 4 addon (headless)
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: |
           curl -sSL -o godot.zip https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
           unzip -q godot.zip
           ./Godot_v4.3-stable_linux.x86_64 --headless --path engines/godot --import || true
           ./Godot_v4.3-stable_linux.x86_64 --headless --path engines/godot -s tests/test_runner.gd
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: bodenberg/appdimens
           ref: ${{ env.CONFORMANCE_KIT }}
