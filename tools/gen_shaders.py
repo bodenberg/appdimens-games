@@ -62,6 +62,16 @@ for n in names:
     k.append("    public const val %s: String = \"\"\"%s\n\"\"\"" % ("_".join(p).upper(), body))
 k.append("}\n")
 out[KOTLIN] = "\n".join(k)
+
+cs = ["// " + NOTE] + ["// " + l for l in LICENCES.split("\n")] + ["namespace AppDimens.Games", "{",
+     "    /// <summary>GLSL sources without the #version line: put \"#version 330 core\\n\" or \"#version 300 es\\n\" in front. The",
+     "    /// parameters come from <see cref=\"ShaderParameters\"/>, as uniform vec4 uParam[8].</summary>",
+     "    public static class GameShaders", "    {"]
+for n in names:
+    body = strip(common + read(n)).rstrip("\n").replace('"', '""')
+    cs.append('        public const string %s = @"%s\n";' % ("".join(w.capitalize() for w in ident(n).split("_")), body))
+cs.append("    }\n}\n")
+out["dotnet/AppDimens.Games/Shaders.cs"] = "\n".join(cs)
 # The notices travel inside the AAR and end up in the app.
 for n in sorted(os.listdir(os.path.join(ROOT, "native/shaders/licenses"))):
     with open(os.path.join(ROOT, "native/shaders/licenses", n), encoding="utf-8") as f:

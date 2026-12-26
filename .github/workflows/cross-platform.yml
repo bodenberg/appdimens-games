@@ -144,6 +144,14 @@ jobs:
       - run: python3 tools/sync_bindings.py --check
       - run: python3 tools/gen_tokens.py --check
       - run: dotnet run --project dotnet/AppDimens.Games.Tests -c Release
+      - run: python3 tools/gen_shaders.py --check
+      - name: the .NET example app draws every page
+        run: |
+          sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri libglx-mesa0
+          dotnet build dotnet/AppDimens.Games.Showcase -c Release -o out/showcase
+          xvfb-run -a dotnet out/showcase/AppDimens.Games.Showcase.dll --check showcase-dotnet
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: showcase-dotnet, path: showcase-dotnet }
       - run: dotnet build engines/unity/tests/UnityCompileCheck.csproj -c Release
       - run: dotnet build engines/unity/tests/UnityCompileCheck.csproj -c Release -p:Player=android -o out/unity-android
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
