@@ -319,6 +319,8 @@ On-device comparison vs games-2.0.1 & dynamic-3.1.9: [`android/benchlab/`](andro
 - **Custom strategies in C/C++ and Unreal**: `native/include/appdimens/appdimens_custom.h` (also in the Unreal `ThirdParty/appdimens`) runs the shared JSON document and text formulas with `adc_dp(strategy, adg_acquire(), 64)`; see [DOCUMENTATION/CUSTOM-NATIVE.md](DOCUMENTATION/CUSTOM-NATIVE.md). Reproduces the 540-case fixture.
 
 - **Cross-platform native SDK** (`native/`): Windows, Linux, Steam Deck, Proton/Wine, macOS, iOS, Android, Web, consoles.
+- **Custom strategies in Godot (GDScript)**: `AppDimens.cdp(64, "base * pow(sw / 360, 0.8)")`, `AppDimensStrategy.load_json(…)`: the same document as every other platform.
+- **Conformance:** the C core, the .NET and Unity C# sources and the Godot addon give the expected result in all 15,347 shared cases of the [AppDimens kit](https://github.com/bodenberg/appdimens/tree/main/conformance), checked in CI.
 - **Engines:** Unity UPM package, Unreal Engine 5 plugin (UMG DPI rule), Godot 4 addon, .NET package (MonoGame/FNA/Stride).
 - **Graphics APIs:** native viewports/scissors/projections for OpenGL(ES)/WebGL, Vulkan, D3D11/12, Metal, WebGPU — reverse-Z, infinite far.
 - **Upscalers:** FSR 1/2/3, DLSS, XeSS, MetalFX, TSR, PSSR, SGSR presets → render size, mip bias, Halton jitter; dynamic resolution.

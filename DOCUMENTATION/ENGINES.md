@@ -27,7 +27,11 @@ Copy `engines/godot/addons/appdimens`, enable the plugin (adds the `AppDimens` a
   `Window.content_scale_factor`), or size controls with `AppDimens.asdp(…)` / `AppDimens.font_size(…)` — every family token is a function on the
   autoload (`AppDimens.sdp(64)`, `AppDimens.ftsdpa(24)`, `AppDimens.sdpPh(16)`, `AppDimens.logssp(18)`).
 - 3D: `AppDimensGames.apply_camera_fov(camera, HYBRID, 60, 16.0/9.0)`, `configure_3d_scaling(viewport, FSR2, QUALITY)`.
-- Tests: `godot --headless --path engines/godot -s tests/test_runner.gd`.
+- Custom strategies (same JSON, formulas and presets as every AppDimens library): `AppDimens.cdp(64, "gameHud")`,
+  `AppDimens.cdp(64, "base * pow(sw / 360, 0.8)")`, `AppDimens.csp(18, "readableText")`; load a document with
+  `AppDimensStrategy.load_json(text)` or write one in code with `AppDimensStrategy.define("hud", {"axis": "min", "clamp": {"max": 2}})`.
+- Physical sizes and auto-size: `AppDimens.metrics.mm_px(9)`, `AppDimensMetrics.resize_fit(12, 40, 1, func(size): return text_fits(size))`.
+- Needs Godot 4.2 or newer. Tests: `godot --headless --path engines/godot -s tests/test_runner.gd`.
 
 ## Custom C / C++ engines
 `add_subdirectory(native)` and link `AppDimens::games_headers` (header-only) or `AppDimens::games` (C ABI + live snapshot).

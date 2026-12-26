@@ -8,6 +8,11 @@ enum Kind { DP, SP, EM }
 ## Axis variants: S, H, W, S_PH, S_LH, S_PW, S_LW, H_LW, H_PW, W_LH, W_PH
 enum Variant { S, H, W, S_PH, S_LH, S_PW, S_LW, H_LW, H_PW, W_LH, W_PH }
 
+## Device classes of the custom strategies. AUTO: from ui_mode, else tablet from 600 dp and phone below.
+enum Device { AUTO = -1, PHONE, TABLET, DESKTOP, TV, WATCH, CAR, VR }
+enum Orientation { AUTO, PORTRAIT, LANDSCAPE }
+
+const MAX_RESIZE_STEPS := 4096
 const VERSION := "3.3.0"
 const BASE_WIDTH := 300.0
 const BASE_HEIGHT := 533.0
@@ -18,6 +23,7 @@ const INV_BASE := 1.0 / 300.0
 const ADJUSTMENT := 0.1 / 30.0
 const SENSITIVITY := 0.08 / 30.0
 const SLOTS := 44
+const _UI_DEVICE := {1: Device.TV, 2: Device.CAR, 3: Device.WATCH, 4: Device.DESKTOP, 6: Device.VR}  # ui_mode as in the C core
 const _VQ := [0, 1, 2, 0, 0, 0, 0, 1, 1, 2, 2]
 const _VINV := [0, 0, 0, 7, 5, 8, 6, 1, 3, 2, 4]
 const _PREFIXES := ["", "a", "p", "pw", "f", "i", "log", "dg", "pr", "ft", "fl", "d"]
@@ -31,6 +37,7 @@ var font_scale := 1.0
 var dpi := 160.0
 var multi_window := false
 var ui_mode := 0
+var device: int = Device.PHONE
 var is_landscape := false
 var is_portrait := false
 var min_dim := 0.0
@@ -44,7 +51,9 @@ var _table := PackedFloat64Array()
 static func slot(variant: int, aspect_ratio := false, ignore_multi_window := false) -> int:
 	return variant * 4 + (1 if aspect_ratio else 0) + (2 if ignore_multi_window else 0)
 
-func _init(w := 0.0, h := 0.0, dens := 1.0, fscale := 1.0, mw := false, phys_dpi := 0.0, mode := 0) -> void:
+## `device_sw` is the shorter side of the device when it is not the one of the window (split screen); 0 = of the window.
+func _init(w := 0.0, h := 0.0, dens := 1.0, fscale := 1.0, mw := false, phys_dpi := 0.0, mode := 0, device_sw := 0.0,
+		orientation: int = Orientation.AUTO, device_class: int = Device.AUTO) -> void:
 	width = w if w > 0.0 and is_finite(w) else 0.0
 	height = h if h > 0.0 and is_finite(h) else 0.0
 	density = dens if dens > 0.0 and is_finite(dens) else 1.0
@@ -54,21 +63,25 @@ func _init(w := 0.0, h := 0.0, dens := 1.0, fscale := 1.0, mw := false, phys_dpi
 	ui_mode = mode
 	min_dim = minf(width, height)
 	max_dim = maxf(width, height)
-	smallest_width = min_dim
-	if width > 0.0 or height > 0.0:
-		is_landscape = width > height
+	smallest_width = device_sw if device_sw > 0.0 and is_finite(device_sw) else min_dim
+	if orientation != Orientation.AUTO or width > 0.0 or height > 0.0:
+		is_landscape = width > height if orientation == Orientation.AUTO else orientation == Orientation.LANDSCAPE
 		is_portrait = not is_landscape
 	sw = smallest_width if smallest_width > 0.0 else BASE_WIDTH
+	device = device_class if device_class != Device.AUTO else _UI_DEVICE.get(ui_mode, Device.TABLET if sw >= 600.0 else Device.PHONE)
 	scale = sw * INV_BASE
 	var nar := ((max_dim / min_dim) if min_dim > 0.0 else 1.0) / REFERENCE_AR
 	if not (nar > 0.0 and is_finite(nar)):
 		nar = 1.0
 	log_nar = log(nar)
 	_table.resize(12 * SLOTS)
-	for s in 12:
-		for v in 11:
-			var plain := compute_factor(s, _VQ[v], _VINV[v], false, false)
-			var ar := compute_factor(s, _VQ[v], _VINV[v], false, true)
+	# The 11 variants read only three axes, so every formula runs once per axis and not once per slot.
+	for v in 11:
+		var read := _effective(_VQ[v], _VINV[v])
+		for s in 12:
+			var from: int = s * SLOTS + read * 4
+			var plain := compute_factor(s, v, 0, false, false) if v < 3 else _table[from]
+			var ar := compute_factor(s, v, 0, false, true) if v < 3 else _table[from + 1]
 			var b: int = s * SLOTS + v * 4
 			_table[b] = plain
 			_table[b + 1] = ar
@@ -153,7 +166,60 @@ func px(s: int, slot_index: int, value: float) -> float:
 
 func same_inputs(o: AppDimensMetrics) -> bool:
 	return o != null and o.width == width and o.height == height and o.density == density and \
-		o.font_scale == font_scale and o.dpi == dpi and o.multi_window == multi_window and o.ui_mode == ui_mode
+		o.font_scale == font_scale and o.dpi == dpi and o.multi_window == multi_window and o.ui_mode == ui_mode and \
+		o.smallest_width == smallest_width and o.is_landscape == is_landscape and o.device == device
+
+# ── Percentage of the window (dp) ──
+func space_w(percent: float) -> float: return percent * 0.01 * width
+func space_h(percent: float) -> float: return percent * 0.01 * height
+func space_sw(percent: float) -> float: return percent * 0.01 * smallest_width
+
+# ── Physical sizes: dp, `_px` for pixels ──
+func inch(v: float) -> float: return v * dpi / density
+func cm(v: float) -> float: return inch(v / 2.54)
+func mm(v: float) -> float: return inch(v / 25.4)
+func inch_px(v: float) -> float: return v * dpi
+func cm_px(v: float) -> float: return v / 2.54 * dpi
+func mm_px(v: float) -> float: return v / 25.4 * dpi
+## Text of a physical size for code that applies font_scale afterwards: the scale is divided out.
+func inch_sp(v: float) -> float: return inch(v) / font_scale
+func cm_sp(v: float) -> float: return cm(v) / font_scale
+func mm_sp(v: float) -> float: return mm(v) / font_scale
+## Corner radius in the unit of `v`: radius_from_diameter(m.mm(10)).
+static func radius_from_diameter(v: float) -> float: return v * 0.5
+static func radius_from_circumference(v: float) -> float: return v / TAU
+
+# ── Auto-size: the largest step that fits ──
+## Candidates lo, lo + step, …, hi (at most 4096). A reversed range is swapped; step ≤ 0 gives only the smaller end.
+static func resize_steps(lo: float, hi: float, step: float) -> PackedFloat64Array:
+	var a := minf(lo, hi)
+	var b := maxf(lo, hi)
+	var out := PackedFloat64Array([a])
+	if not step > 0.0:
+		return out
+	var whole := (b - a) / step + 1e-4
+	var count := MAX_RESIZE_STEPS if whole >= MAX_RESIZE_STEPS - 1 else int(whole) + 1
+	out.resize(count)
+	for i in count:
+		out[i] = minf(a + i * step, b)
+	if count < MAX_RESIZE_STEPS and out[-1] < b - step * 1e-4:
+		out.append(b)
+	return out
+
+## Largest candidate for which `fits` (float → bool) is true, by binary search; `none` when nothing fits.
+static func resize_fit(lo: float, hi: float, step: float, fits: Callable, none := 0.0) -> float:
+	var steps := resize_steps(lo, hi, step)
+	var left := 0
+	var right := steps.size() - 1
+	var best := none
+	while left <= right:
+		var mid := (left + right) >> 1
+		if fits.call(steps[mid]):
+			best = steps[mid]
+			left = mid + 1
+		else:
+			right = mid - 1
+	return best
 
 ## Parses "sdp", "asdpa", "hdpLw", "sdpPxiaPh", "logssp"… → {strategy, slot, kind, px} or {} if invalid.
 static func parse_token(name: String) -> Dictionary:

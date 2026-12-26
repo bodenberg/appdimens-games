@@ -1,0 +1,28 @@
+<!-- AppDimens conformance kit for the C# sources of this repository. Two builds:
+       (default)       dotnet/AppDimens.Games + the drop-in custom engine
+       -p:Unity=true   the sources of the Unity package + the drop-in files, compiled as Unity code against API stubs -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <IsPackable>false</IsPackable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Unity)' == 'true'">
+    <LangVersion>9.0</LangVersion>
+    <DefineConstants>$(DefineConstants);UNITY_5_3_OR_NEWER;UNITY_2019_4_OR_NEWER;UNITY_STANDALONE_LINUX</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../dropin/AppDimensGames/*.cs" LinkBase="dropin" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Unity)' == 'true'">
+    <Compile Include="../../engines/unity/com.bodenberg.appdimens.games/Runtime/**/*.cs" LinkBase="unity" />
+    <Compile Include="../../engines/unity/tests/stubs/*.cs" LinkBase="stubs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Unity)' != 'true'">
+    <ProjectReference Include="../AppDimens.Games/AppDimens.Games.csproj" />
+  </ItemGroup>
+</Project>

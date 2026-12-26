@@ -3,9 +3,12 @@
   native/include/appdimens/{appdimens.h,appdimens_custom.h,games.h} → Unreal ThirdParty
   dotnet/AppDimens.Games/{Core,Games}.cs  → Unity package Runtime/Core
   native/tests/golden.json                         → Godot tests
+  LICENSE                                          → every folder that users copy or install on its own
+It also writes the .meta files of the Unity package: Unity ignores a file without one in a package installed from git.
 Use --check in CI to fail when a copy is stale.
 """
 import filecmp
+import hashlib
 import os
 import shutil
 import sys
@@ -19,7 +22,30 @@ PAIRS = [
     ("dotnet/AppDimens.Games/Tokens.cs", "engines/unity/com.bodenberg.appdimens.games/Runtime/Core/Tokens.cs"),
     ("dotnet/AppDimens.Games/Games.cs", "engines/unity/com.bodenberg.appdimens.games/Runtime/Core/Games.cs"),
     ("native/tests/golden.json", "engines/godot/tests/golden.json"),
+    ("LICENSE", "engines/unity/com.bodenberg.appdimens.games/LICENSE.md"),
+    ("LICENSE", "engines/godot/addons/appdimens/LICENSE"),
+    ("LICENSE", "engines/unreal/AppDimens/LICENSE"),
+    ("LICENSE", "dotnet/dropin/AppDimensGames/LICENSE"),
+    ("LICENSE", "native/LICENSE"),
 ]
+UNITY = "engines/unity/com.bodenberg.appdimens.games"
+IMPORTERS = {".cs": "MonoImporter", ".asmdef": "AssemblyDefinitionImporter", ".md": "TextScriptImporter"}
+
+
+def unity_metas():
+    """(path, text) of the .meta of every folder and file of the package, except hidden ones (Samples~)."""
+    for folder, folders, files in os.walk(os.path.join(ROOT, UNITY)):
+        folders[:] = sorted(f for f in folders if not f.endswith("~") and not f.startswith("."))
+        for name in folders + sorted(f for f in files if not f.endswith(".meta") and not f.startswith(".")):
+            path = os.path.relpath(os.path.join(folder, name), os.path.join(ROOT, UNITY)).replace(os.sep, "/")
+            # The guid is how scenes and prefabs refer to a script: it depends on the path only and must never change.
+            guid = hashlib.md5(("com.bodenberg.appdimens.games/" + path).encode()).hexdigest()
+            is_folder = name in folders
+            kind = "DefaultImporter" if is_folder else "PackageManifestImporter" if name == "package.json" else IMPORTERS[os.path.splitext(name)[1]]
+            yield path + ".meta", "fileFormatVersion: 2\nguid: %s\n%s%s:\n  externalObjects: {}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n" % (
+                guid, "folderAsset: yes\n" if is_folder else "", kind)
+
+
 check = "--check" in sys.argv
 stale = []
 for src, dst in PAIRS:
@@ -32,6 +58,25 @@ for src, dst in PAIRS:
         os.makedirs(os.path.dirname(d), exist_ok=True)
         shutil.copyfile(s, d)
         print("synced", dst)
+metas = dict(unity_metas())
+for path, text in metas.items():
+    full = os.path.join(ROOT, UNITY, path)
+    if os.path.exists(full) and open(full, encoding="utf8").read() == text:
+        continue
+    if check:
+        stale.append(UNITY + "/" + path)
+    else:
+        with open(full, "w", encoding="utf8", newline="\n") as f:
+            f.write(text)
+        print("wrote", UNITY + "/" + path)
+for folder, _, files in os.walk(os.path.join(ROOT, UNITY)):
+    for name in files:
+        full = os.path.join(folder, name)
+        if name.endswith(".meta") and os.path.relpath(full, os.path.join(ROOT, UNITY)).replace(os.sep, "/") not in metas:
+            if check:
+                stale.append(os.path.relpath(full, ROOT) + " (its file is gone)")
+            else:
+                os.remove(full)
 if stale:
     print("stale copies:\n  " + "\n  ".join(stale))
     sys.exit(1)

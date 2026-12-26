@@ -43,7 +43,42 @@ func _initialize() -> void:
 	near(AppDimensGames.halton(1, 3), 1.0 / 3.0, 1e-12, "halton")
 	var d := AppDimensGames.lod_distance(2.0, 100.0, 1.0, 1080.0)
 	near(AppDimensGames.projected_px(2.0, d, 1.0, 1080.0), 100, 1e-6, "lod")
+	_custom_strategies()
 	process_frame.connect(_after_first_frame, CONNECT_ONE_SHOT)
+
+func _custom_strategies() -> void:
+	var m := AppDimensMetrics.new(720, 1280, 2, 1.5)
+	ok(m.device == AppDimensMetrics.Device.TABLET and AppDimensMetrics.new(720, 1280, 2, 1, false, 0, 1).device == AppDimensMetrics.Device.TV, "device class")
+	near(AppDimensStrategy.formula("base * sw / 360").resolve(m).scale(10), 20, 1e-9, "formula")
+	ok(AppDimensStrategy.formula("base * (sw / 360)").resolve(m)._formula.is_proportional(), "proportional formula: one multiplication")
+	ok(AppDimensStrategy.formula("base *") == null and AppDimensStrategy.last_error != "", "bad formula")
+	ok(AppDimensStrategy.formula("(".repeat(5000)) == null and AppDimensStrategy.formula("-".repeat(5000) + "1") == null, "deep nesting is refused")
+	var hud := AppDimensStrategy.define("hud", {"axis": "min", "reference": {"width": 360}, "clamp": {"max": 1.5}, "fontScale": {"max": 1.2},
+		"rules": [{"name": "tv", "when": {"device": "tv"}, "set": {"multiplier": 0.5}}]})
+	near(hud.resolve(m).scale(10), 15, 1e-9, "define")
+	near(hud.resolve(m).scale_text(10), 18, 1e-9, "define text")
+	ok(hud.resolve(m) == hud.resolve(m), "one resolution per snapshot")
+	var big := AppDimensStrategy.define("big", {"extends": "hud", "clamp": null})
+	near(big.resolve(m).scale(10), 20, 1e-9, "extends a registered strategy, clamp dropped")
+	near(big.resolve(AppDimensMetrics.new(720, 1280, 2, 1, false, 0, 1)).scale(10), 10, 1e-9, "inherited rule")
+	ok(AppDimensStrategy.define("bad", {"curve": "cubic"}) == null and AppDimensStrategy.find("bad") == null, "define refuses")
+	ok(AppDimensStrategy.define(" ", {}) == null and AppDimensStrategy.define(" ", {"extends": "hud"}) == null, "blank id")
+	ok(not AppDimensStrategy.load_json('[{"id": "ok"}, {"id": "no", "axis": "depth"}]') and AppDimensStrategy.find("ok") == null, "all or nothing")
+	near(AppDimensStrategy.custom("wide", func(x: AppDimensMetrics) -> float: return x.width / 360.0).resolve(m).scale(10), 20, 1e-9, "custom")
+	ok(AppDimensStrategy.find("GAMEHUD") != null and AppDimensStrategy.get_default().id == "scaled", "presets and default")
+	ok(AppDimensStrategy.load_json('{"version": 1, "default": "text, ]", "strategies": [{"id": "text, ]"}]}'), "comma inside a text")
+	ok(AppDimensStrategy.get_default().id == "text, ]", "default of the document")
+	var noise := RandomNumberGenerator.new()
+	noise.seed = 7
+	var parts := ["base", "sw", "1.5", "2e3", "(", ")", "+", "-", "*", "/", "^", "%", "?", ":", "min(", ",", "!", "!=", "<", "&&", "||", " ", ".", "é", "x"]
+	for i in 3000:
+		var text := ""
+		for k in noise.randi_range(1, 9):
+			text += parts[noise.randi_range(0, parts.size() - 1)]
+		var f := AppDimensStrategy.formula(text)
+		if f != null:
+			f.resolve(m).scale(10)
+	AppDimensStrategy.reset()
 
 func _after_first_frame() -> void:
 	var ad = root.get_node_or_null("AppDimens")
@@ -61,6 +96,10 @@ func _after_first_frame() -> void:
 		near(ad.ftwemia(10), ad.resolve("ftwemia", 10), 1e-6, "autoload ftwemia = resolve")
 		ok(ad.font_size(28) == int(round(28 * (1.6 + 0.4 * log(1.4)))), "font size")
 		ok(seen[0] == 1, "changed signal once")
+		near(ad.cdp(64, "base * 2"), 128, 1e-6, "cdp with a formula")
+		near(ad.cdp(64), ad.sdp(64), 1e-6, "cdp default = scaled")
+		near(ad.cdpPx(64, "fixed"), 64 * ad.metrics.density, 1e-6, "cdpPx with an id")
+		near(ad.csp(10, AppDimensStrategy.find("gameHud")), ad.cdp(10, "gameHud"), 1e-6, "gameHud text ignores the font scale")
 		ad.publish_surface(Vector2(1280, 800))
 		ad.apply_ui_scale(0)
 		near(root.content_scale_factor, 800.0 / 1080.0, 1e-5, "content scale factor")

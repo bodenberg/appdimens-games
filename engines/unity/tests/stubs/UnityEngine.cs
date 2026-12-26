@@ -29,6 +29,8 @@ namespace UnityEngine
     public static class FrameTimingManager { public static void CaptureFrameTimings() { } public static uint GetLatestTimings(uint n, FrameTiming[] t) => 0; }
     public static class ScalableBufferManager { public static void ResizeBuffers(float w, float h) { } }
     public static class Debug { public static void Log(object o) { } }
+    public enum DeviceType { Unknown, Handheld, Console, Desktop }
+    public static class SystemInfo { public static DeviceType deviceType => DeviceType.Unknown; }
     public enum RuntimeInitializeLoadType { AfterSceneLoad, BeforeSceneLoad }
     public sealed class RuntimeInitializeOnLoadMethodAttribute : Attribute { public RuntimeInitializeOnLoadMethodAttribute(RuntimeInitializeLoadType t) { } }
     public sealed class DefaultExecutionOrderAttribute : Attribute { public DefaultExecutionOrderAttribute(int o) { } }
