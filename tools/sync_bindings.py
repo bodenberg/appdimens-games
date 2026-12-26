@@ -1,6 +1,6 @@
 """Copies the single sources of truth into every binding (run after editing them).
 
-  native/include/appdimens/{appdimens.h,appdimens_custom.h,games.h} → Unreal ThirdParty
+  native/include/appdimens/{appdimens.h,appdimens_custom.h,games.h,graphics.h,adapters.h} → Unreal ThirdParty
   dotnet/AppDimens.Games/{Core,Games}.cs  → Unity package Runtime/Core
   native/tests/golden.json                         → Godot tests
   LICENSE                                          → every folder that users copy or install on its own
@@ -18,9 +18,12 @@ PAIRS = [
     ("native/include/appdimens/appdimens.h", "engines/unreal/AppDimens/Source/AppDimens/ThirdParty/appdimens/appdimens.h"),
     ("native/include/appdimens/appdimens_custom.h", "engines/unreal/AppDimens/Source/AppDimens/ThirdParty/appdimens/appdimens_custom.h"),
     ("native/include/appdimens/games.h", "engines/unreal/AppDimens/Source/AppDimens/ThirdParty/appdimens/games.h"),
+    ("native/include/appdimens/graphics.h", "engines/unreal/AppDimens/Source/AppDimens/ThirdParty/appdimens/graphics.h"),
+    ("native/include/appdimens/adapters.h", "engines/unreal/AppDimens/Source/AppDimens/ThirdParty/appdimens/adapters.h"),
     ("dotnet/AppDimens.Games/Core.cs", "engines/unity/com.bodenberg.appdimens.games/Runtime/Core/Core.cs"),
     ("dotnet/AppDimens.Games/Tokens.cs", "engines/unity/com.bodenberg.appdimens.games/Runtime/Core/Tokens.cs"),
     ("dotnet/AppDimens.Games/Games.cs", "engines/unity/com.bodenberg.appdimens.games/Runtime/Core/Games.cs"),
+    ("dotnet/AppDimens.Games/Graphics.cs", "engines/unity/com.bodenberg.appdimens.games/Runtime/Core/Graphics.cs"),
     ("native/tests/golden.json", "engines/godot/tests/golden.json"),
     ("LICENSE", "engines/unity/com.bodenberg.appdimens.games/LICENSE.md"),
     ("LICENSE", "engines/godot/addons/appdimens/LICENSE"),

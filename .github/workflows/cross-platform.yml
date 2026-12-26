@@ -68,6 +68,26 @@ jobs:
       - run: cmake --build build --config Release
       - run: ctest --test-dir build -C Release --output-on-failure
 
+  graphics:
+    name: Shaders and vendor adapters
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sudo apt-get update && sudo apt-get install -y glslang-tools spirv-tools libvulkan-dev libegl-dev libgles-dev libegl-mesa0 libgl1-mesa-dri pkg-config
+      - name: generated shader files are current
+        run: python3 tools/gen_shaders.py --check
+      - name: every shader compiles for Vulkan, OpenGL ES 3.0 and desktop OpenGL
+        run: native/shaders/check.sh
+      - name: image quality and decisions, with address and undefined behaviour checks
+        run: |
+          cmake -S native -B build -DAPPDIMENS_GAMES_REQUIRE_GL_TESTS=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --target adg_test_gl_frame adg_test_graphics
+          ctest --test-dir build -R "gl_frame|graphics" --output-on-failure
+          cc -std=c99 -g -O1 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -fno-sanitize-recover=all -Inative/include native/tests/test_graphics.c -o graphics -lm && ./graphics
+      - name: adapters match the headers of FSR, XeSS, DLSS, Streamline, Arm and Qualcomm
+        run: native/tests/adapters/check_adapters.sh "$RUNNER_TEMP/sdk"
+
   windows-on-linux:
     name: Windows build under Wine (Proton path)
     runs-on: ubuntu-24.04
@@ -81,7 +101,7 @@ jobs:
       - run: |
           cd build-win
           export WINEDEBUG=-all
-          for t in adg_test_core adg_test_custom adg_test_games adg_test_layout adg_test_api; do wine ./$t.exe; done
+          for t in adg_test_core adg_test_custom adg_test_games adg_test_graphics adg_test_layout adg_test_api; do wine ./$t.exe; done
           STEAM_COMPAT_DATA_PATH=/tmp SteamDeck=1 wine ./adg_test_api.exe | grep "platform mask"
 
   ios-android:
@@ -90,6 +110,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: MetalFX adapters
+        run: |
+          clang++ -std=c++17 -fobjc-arc -Wall -Wextra -Werror -Inative/include native/tests/adapters/check_metalfx.mm -framework Foundation -framework Metal -framework MetalFX -o metalfx
+          ./metalfx
       - run: cmake -S native -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DAPPDIMENS_GAMES_TESTS=OFF && cmake --build build-ios --config Release
       - run: cmake -S native -B build-android -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DAPPDIMENS_GAMES_TESTS=OFF && cmake --build build-android
       - uses: mymindstorm/setup-emsdk@4528d102f7230f0e7b276855c01ea1159be0e984 # v16
