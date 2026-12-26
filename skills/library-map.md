@@ -16,7 +16,7 @@
 - `android/sample/` (Compose · GLSurfaceView · Vulkan surface) · `android/benchlab/` (vs games-2.0.1 & dynamic-3.1.9)
 
 ## Toolchain (family-aligned)
-AGP 9.3.1 · Kotlin 2.4.10 · compileSdk 37 · minSdk 24 · JVM target 17 · Gradle 9.5.0 (daemon JVM 25)
+AGP 9.5.1 · Kotlin 2.4.21 · compileSdk 37 · minSdk 24 · JVM target 17 · Gradle 9.9.1 (daemon JVM 25)
 
 ## Key invariants
 - Hot path = base × precomputed factor; zero allocation; no locks on reads.
