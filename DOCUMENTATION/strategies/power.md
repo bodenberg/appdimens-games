@@ -1,12 +1,12 @@
 # Power (Stevens' law) — `pwsdp…`
 
-> **Artifact:** `io.github.bodenberg:appdimens-games-power:3.2.0`
+> **Artifact:** `io.github.bodenberg:appdimens-games-power:3.3.0`
 
 ## What it is
 Scientific sub-linear growth; configurable exponent for difficulty/UI tuning.
 
 ## Calculation used
-``f(b)=b·(sw/300)^0.75` (+ optional AR)`
+`f(b)=b·(sw/300)^0.75` (+ optional AR)`
 
 Constants: `W₀=300 · H₀=533 · diag₀=611.6305 · perim₀=833 · K=0.08/30`.
 

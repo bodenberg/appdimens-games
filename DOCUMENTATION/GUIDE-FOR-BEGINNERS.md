@@ -76,7 +76,7 @@ suffix are excluded from that adjustment on purpose (stable HUD).
 
 ```kotlin
 dependencies {
-    implementation("io.github.bodenberg:appdimens-games:3.2.0")
+    implementation("io.github.bodenberg:appdimens-games:3.3.0")
 }
 ```
 
@@ -127,8 +127,8 @@ DimenSdp.warmupCache();                // pre-touch lazy factors after first pub
 
 ```kotlin
 dependencies {
-    implementation("io.github.bodenberg:appdimens-games:3.2.0")          // core
-    implementation("io.github.bodenberg:appdimens-games-auto:3.2.0")     // gameplay ⭐
+    implementation("io.github.bodenberg:appdimens-games:3.3.0")          // core
+    implementation("io.github.bodenberg:appdimens-games-auto:3.3.0")     // gameplay ⭐
     // Compose is compileOnly in the library (no version pinned) — bring your own:
     implementation(platform("androidx.compose:compose-bom:<your-version>"))
     implementation("androidx.compose.ui:ui")

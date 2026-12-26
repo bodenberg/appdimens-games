@@ -1,12 +1,12 @@
 # Auto / Balanced hybrid — `asdp…`
 
-> **Artifact:** `io.github.bodenberg:appdimens-games-auto:3.2.0`
+> **Artifact:** `io.github.bodenberg:appdimens-games-auto:3.3.0`
 
 ## What it is
 ⭐ RECOMMENDED for gameplay objects: linear on phones, logarithmic on tablets/TV.
 
 ## Calculation used
-``sw≤480: b·sw/300`; else `b·(480/300 + 0.4·ln(1+(sw−480)/300))``
+`sw≤480: b·sw/300`; else `b·(480/300 + 0.4·ln(1+(sw−480)/300))`
 
 Constants: `W₀=300 · H₀=533 · diag₀=611.6305 · perim₀=833 · K=0.08/30`.
 

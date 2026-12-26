@@ -1,12 +1,12 @@
 # Percent + literal space* — `psdp…`, `spaceW/H/Sw`
 
-> **Artifact:** `io.github.bodenberg:appdimens-games-percent:3.2.0`
+> **Artifact:** `io.github.bodenberg:appdimens-games-percent:3.3.0`
 
 ## What it is
 Proportional containers plus true screen-percentage APIs for world bounds and full-bleed layouts.
 
 ## Calculation used
-`same curve as scaled; literal: `(p/100)·axisDp``
+`same curve as scaled; literal: `(p/100)·axisDp`
 
 Constants: `W₀=300 · H₀=533 · diag₀=611.6305 · perim₀=833 · K=0.08/30`.
 

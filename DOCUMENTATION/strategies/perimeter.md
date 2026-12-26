@@ -1,12 +1,12 @@
 # Perimeter — `prsdp…`
 
-> **Artifact:** `io.github.bodenberg:appdimens-games-perimeter:3.2.0`
+> **Artifact:** `io.github.bodenberg:appdimens-games-perimeter:3.3.0`
 
 ## What it is
 Balanced W+H general purpose scaling.
 
 ## Calculation used
-``f(b)=b·(min+max)/833``
+`f(b)=b·(min+max)/833`
 
 Constants: `W₀=300 · H₀=533 · diag₀=611.6305 · perim₀=833 · K=0.08/30`.
 

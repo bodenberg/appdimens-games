@@ -1,12 +1,12 @@
 # Fit (letterbox) — `ftsdp…`
 
-> **Artifact:** `io.github.bodenberg:appdimens-games-fit:3.2.0`
+> **Artifact:** `io.github.bodenberg:appdimens-games-fit:3.3.0`
 
 ## What it is
 Puzzle boards, strategy maps, anything that must be fully visible.
 
 ## Calculation used
-``f(b)=b·min(min/300, max/533)``
+`f(b)=b·min(min/300, max/533)`
 
 Constants: `W₀=300 · H₀=533 · diag₀=611.6305 · perim₀=833 · K=0.08/30`.
 
