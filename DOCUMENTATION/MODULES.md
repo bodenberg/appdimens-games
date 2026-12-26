@@ -39,6 +39,7 @@ appdimens-games/
 │   └── godot/               Godot 4 addon (addons/appdimens), showcase/ example app, headless tests
 ├── dotnet/
 │   ├── AppDimens.Games/     netstandard2.0 package (MonoGame, FNA, Stride, Godot .NET, Unity)
+│   ├── AppDimens.Games.Custom/ custom strategies as a package, built from dropin/
 │   ├── AppDimens.Games.Showcase/  example program
 │   ├── AppDimens.Games.Tests/
 │   └── dropin/AppDimensGames/  copy-in C# sources (single-file core + custom strategies, Unity asmdef)

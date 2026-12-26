@@ -1,0 +1,25 @@
+<!-- What the NuGet packages have in common. Both are published together with the same version. -->
+<Project>
+  <PropertyGroup>
+    <Version>3.3.0</Version>
+    <Authors>Jean Bodenberg</Authors>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PackageProjectUrl>https://github.com/bodenberg/appdimens-games</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/bodenberg/appdimens-games</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>responsive;hud;ui-scaling;game;gamedev;monogame;fna;stride;godot;raylib;upscaling;safe-area;appdimens</PackageTags>
+    <PackageReleaseNotes>https://github.com/bodenberg/appdimens-games#readme</PackageReleaseNotes>
+    <Copyright>Copyright Jean Bodenberg</Copyright>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="" />
+    <None Include="$(MSBuildThisFileDirectory)../LICENSE" Pack="true" PackagePath="" />
+  </ItemGroup>
+</Project>

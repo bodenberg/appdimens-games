@@ -343,6 +343,7 @@ On-device comparison vs games-2.0.1 & dynamic-3.1.9: [`android/benchlab/`](andro
   downscaling and frame interpolation; adapters for the SDKs of FSR 2 to 4, DLSS, XeSS, MetalFX, Arm ASR, NSS, NFRU and Adreno
   Neural Fusion; choice per GPU, frame pacing and a governor for GPU time and heat. New Android artifact
   `appdimens-games-graphics`. See [UPSCALING.md](DOCUMENTATION/UPSCALING.md).
+- **NuGet packages** `AppDimens.Games` and `AppDimens.Games.Custom` for any .NET engine.
 - **Example apps** for Android, C++, .NET, Godot, Unity and Unreal.
 - **⚠️ Fix, jitter:** the guide said to add the jitter to `proj[8]` and `proj[9]`, which is the wrong direction for right-handed
   matrices. Use `adg_apply_jitter()`.

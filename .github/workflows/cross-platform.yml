@@ -56,7 +56,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-latest, macos-latest]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-latest] # macOS: in the job below, GitHub has few of those machines
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -119,11 +119,20 @@ jobs:
           STEAM_COMPAT_DATA_PATH=/tmp SteamDeck=1 wine ./adg_test_api.exe | grep "platform mask"
 
   ios-android:
-    name: Cross builds (iOS, Android NDK, WebAssembly)
+    name: macOS and cross builds (iOS, Android NDK, WebAssembly)
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: the SDK passes its tests on macOS
+        run: |
+          cmake -S native -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 3
+          ctest --test-dir build --output-on-failure
+      - name: the C++ example app builds
+        run: |
+          cmake -S native/examples/showcase -B build-showcase -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-showcase --parallel 3
       - name: MetalFX adapters
         run: |
           clang++ -std=c++17 -fobjc-arc -Wall -Wextra -Werror -Inative/include native/tests/adapters/check_metalfx.mm -framework Foundation -framework Metal -framework MetalFX -o metalfx
@@ -145,6 +154,8 @@ jobs:
       - run: python3 tools/gen_tokens.py --check
       - run: dotnet run --project dotnet/AppDimens.Games.Tests -c Release
       - run: python3 tools/gen_shaders.py --check
+      - name: the NuGet package has everything, and a new project can use it
+        run: dotnet/pack.sh out/nuget
       - name: the .NET example app draws every page
         run: |
           sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri libglx-mesa0
