@@ -48,6 +48,7 @@ Same on .NET (`dotnet/AppDimens.Games`), the Unity package (`Runtime/Core/Tokens
 // AppDimensBootstrap.cs
 using AppDimensGames;
 using UnityEngine;
+using Screen = AppDimensGames.Screen;   // both namespaces have a Screen
 
 [DefaultExecutionOrder(-1000)]   // run before everything reads metrics
 public sealed class AppDimensBootstrap : MonoBehaviour
@@ -59,7 +60,7 @@ public sealed class AppDimensBootstrap : MonoBehaviour
     void OnRectTransformDimensionsChange() => Publish();              // UI resizes
 
     bool ResolutionChanged() =>
-        Screen.width != _w || Screen.height != _h;
+        UnityEngine.Screen.width != _w || UnityEngine.Screen.height != _h;
     int _w, _h;
 
     public void Publish()
@@ -96,6 +97,7 @@ public sealed class AppDimensBootstrap : MonoBehaviour
 ```csharp
 using AppDimensGames;
 using UnityEngine;
+using Screen = AppDimensGames.Screen;   // both namespaces have a Screen
 
 public sealed class HudPanel : MonoBehaviour
 {
@@ -114,15 +116,15 @@ public sealed class HudPanel : MonoBehaviour
         _lastW = m.Scale;
 
         // 48.sdp → px → convert once to your canvas scale:
-        float px = MathKernels.Scaled(48f);                 // single multiply
+        float px = MathKernels.ToPx(MathKernels.Scaled(48f)); // kernels return dp
         float scaleFactor = GetComponentInParent<Canvas>().scaleFactor;
         panel.sizeDelta = new Vector2(px, px * 2f) / scaleFactor;
 
         // 🔒 Invariant HUD element (`i`) — anchored to fullscreen reference:
-        float inv = MathKernels.ScaledInvariant(20f);
+        float inv = MathKernels.ToPx(MathKernels.ScaledInvariant(20f));
         lockIcon.sizeDelta = Vector2.one * inv / scaleFactor;
 
-        score.fontSize = MathKernels.Auto(16f) / scaleFactor;   // BALANCED text ⭐
+        score.fontSize = MathKernels.ToPx(MathKernels.Auto(16f)) / scaleFactor;   // BALANCED text ⭐
     }
 }
 ```
@@ -134,6 +136,7 @@ public sealed class HudPanel : MonoBehaviour
 ```csharp
 using AppDimensGames;
 using UnityEngine;
+using Screen = AppDimensGames.Screen;   // both namespaces have a Screen
 
 /// Fits a 1920×1080 design space inside any aspect ratio (letterbox/crop).
 [RequireComponent(typeof(Camera))]
@@ -164,6 +167,7 @@ public sealed class LetterboxCamera2D : MonoBehaviour
 ```csharp
 using AppDimensGames;
 using UnityEngine;
+using Screen = AppDimensGames.Screen;   // both namespaces have a Screen
 
 /// Spawns gameplay sprites sized by strategies (BALANCED default for gameplay).
 public sealed class EnemySpawner : MonoBehaviour
@@ -172,14 +176,14 @@ public sealed class EnemySpawner : MonoBehaviour
 
     void Start()
     {
-        float enemyWorld = DesignToWorldUnits(MathKernels.Auto(40f));   // ⭐
-        float bgCover    = DesignToWorldUnits(MathKernels.Fill(100f));  // backgrounds
+        float enemyWorld = DesignToWorldUnits(MathKernels.ToPx(MathKernels.Auto(40f)));   // ⭐
+        float bgCover    = DesignToWorldUnits(MathKernels.ToPx(MathKernels.Fill(100f)));  // backgrounds
 
         var go = Instantiate(enemyPrefab, transform);
         go.transform.localScale = Vector3.one * enemyWorld;
     }
 
-    /// Converts design-px (from kernels) to world units under an ortho camera.
+    /// Converts px to world units under an ortho camera.
     static float DesignToWorldUnits(float px)
     {
         float orthoH = Camera.main.orthographicSize * 2f;
@@ -204,6 +208,7 @@ btn.GetComponent<RectTransform>().sizeDelta =
 ```csharp
 using AppDimensGames;
 using UnityEngine;
+using Screen = AppDimensGames.Screen;   // both namespaces have a Screen
 
 public static class QualityTiers
 {
@@ -265,7 +270,7 @@ public partial class GameRoot : Node2D
     public override void _Process(double delta)
     {
         // Sprites sized like Kotlin `64.asdp`:
-        float playerPx = MathKernels.Auto(64f);
+        float playerPx = MathKernels.ToPx(MathKernels.Auto(64f));
         GetNode<Sprite2D>("Player").Scale =
             Vector2.One * PxToUnits(playerPx);
     }
@@ -294,12 +299,10 @@ protected override void OnSizeAllocated(double w, double h)   // or Window.SizeC
     double density = DeviceDisplay.MainDisplayInfo.Density;   // ≥1
     float dpi = 160f * (float)density;
 
-    Screen.Update((float)(w / density), (float)(h / density), dpi,
-                  fontScale: (float)DeviceDisplay.MainDisplayInfo.Density /*approx*/,
-                  fullscreen: true);
+    Screen.Update((float)w, (float)h, dpi);                   // MAUI sizes are already dp; it also scales FontSize itself
 
-    hudButton.WidthRequest = MathKernels.Scaled(48f);         // px
-    scoreLabel.FontSize    = MathKernels.Auto(16f);           // sp-like
+    hudButton.WidthRequest = MathKernels.Scaled(48f);         // dp
+    scoreLabel.FontSize    = MathKernels.Auto(16f);
 }
 ```
 

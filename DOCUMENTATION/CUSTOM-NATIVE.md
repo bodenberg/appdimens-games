@@ -25,7 +25,7 @@ static double product(const adc_screen *s, void *user) {  /* factor from code */
 adc_register(adc_custom_factor("product", product, NULL));
 ```
 
-`metrics` is the snapshot from `adg_acquire()` (or your own `adg_metrics_from_surface`). In REFERENCE mode plain `adc_dp` values are final px at the current resolution, exactly like the built-in tokens. Kotlin, Unity/.NET C# and Godot (C#) use the `appdimens-games-custom` module instead; Unreal gets this header in `ThirdParty/appdimens`.
+`metrics` is the snapshot from `adg_acquire()` (or your own `adg_metrics_from_surface`). In REFERENCE mode plain `adc_dp` values are final px at the current resolution, exactly like the built-in tokens. Kotlin uses the `appdimens-games-custom` module, Unity and .NET the [drop-in C# files](CSHARP-UNITY.md), Godot the addon's [`AppDimensStrategy`](ENGINES.md#godot-4); Unreal gets this header in `ThirdParty/appdimens`.
 `adc_dp/adc_sp/adc_px/adc_factor` memoize the last snapshot per strategy (one UI/game thread); for other
 threads call `adc_resolve(strategy, &screen, &resolved)` into your own `adc_resolved` and then
 `adc_scale`, `adc_scale_sp_dp`, `adc_scale_sp_units` (no allocation, thread-safe).

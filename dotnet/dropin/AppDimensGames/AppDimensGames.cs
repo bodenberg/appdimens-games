@@ -144,6 +144,16 @@ namespace AppDimensGames
             var o = b * Screen.Current.DiagonalScale;
             return ar ? o * Screen.Current.ArMul : o;
         }
+        public static float Perimeter(float b, bool ar = false)
+        {
+            var o = b * Screen.Current.PerimeterScale;
+            return ar ? o * Screen.Current.ArMul : o;
+        }
+        public static float Density(float b, bool ar = false)
+        {
+            var o = b * Screen.Current.Density;
+            return ar ? o * Screen.Current.ArMul : o;
+        }
         public static float Fit(float b, bool ar = false)
         {
             var o = b * Screen.Current.FitScale;

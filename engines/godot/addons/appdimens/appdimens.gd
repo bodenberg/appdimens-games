@@ -14,6 +14,8 @@ enum ScaleMode { REFERENCE, CONTENT, DPI }
 @export var reference_short_side := 1080.0
 @export_range(0.5, 3.0) var text_scale := 1.0
 @export var ui_strategy: AppDimensMetrics.Strategy = AppDimensMetrics.Strategy.AUTO
+## Device class seen by the custom strategies; AUTO: desktop on Windows, macOS, Linux and desktop browsers, else by size.
+@export var device: AppDimensMetrics.Device = AppDimensMetrics.Device.AUTO
 ## Apply ui_strategy to Window.content_scale_factor automatically (content_scale_mode = DISABLED).
 @export var auto_ui_scale := false
 
@@ -42,6 +44,13 @@ func _density() -> float:
 			return 1.0 if _headless() else maxf(float(DisplayServer.screen_get_dpi()), 1.0) / 160.0
 	return reference_short_side / 300.0
 
+func _device() -> int:
+	if device == AppDimensMetrics.Device.AUTO:
+		for feature in ["pc", "web_windows", "web_macos", "web_linuxbsd"]:
+			if OS.has_feature(feature):
+				return AppDimensMetrics.Device.DESKTOP
+	return device
+
 ## Re-reads the window. Returns true when the snapshot changed.
 func refresh() -> bool:
 	return publish_surface(surface_size())
@@ -50,7 +59,7 @@ func refresh() -> bool:
 func publish_surface(size: Vector2, multi_window := false) -> bool:
 	var d := _density()
 	var dpi := 0.0 if _headless() else float(DisplayServer.screen_get_dpi())
-	var next := AppDimensMetrics.new(size.x / d, size.y / d, d, text_scale, multi_window, dpi)
+	var next := AppDimensMetrics.new(size.x / d, size.y / d, d, text_scale, multi_window, dpi, 0, 0.0, 0, _device())
 	if next.same_inputs(metrics):
 		return false
 	next.generation = metrics.generation + 1
@@ -713,3 +722,26 @@ func resolve(token: String, v: float) -> float: return metrics.resolve(token, v)
 func factor(strategy: int, slot := 0) -> float: return metrics.factor(strategy, slot)
 ## Integer font size for Label/RichTextLabel theme overrides (default strategy: auto).
 func font_size(v: float, strategy := 1) -> int: return maxi(1, int(round(metrics.sp(strategy, 0, v))))
+
+# ── Custom strategies ──
+# `strategy`: an AppDimensStrategy, the id of one, or a formula text; without it, AppDimensStrategy.get_default().
+## Scaled value, e.g. AppDimens.cdp(64, "gameHud") or AppDimens.cdp(64, "base * pow(sw / 360, 0.8)").
+func cdp(v: float, strategy: Variant = null) -> float: return _custom(strategy).resolve(metrics).scale(v)
+func cdpPx(v: float, strategy: Variant = null) -> float: return cdp(v, strategy) * metrics.density
+## Like cdp, but the value itself while the game shares the screen (split screen).
+func cdpi(v: float, strategy: Variant = null) -> float: return v if metrics.multi_window else cdp(v, strategy)
+## Text size, with the font scale the strategy allows.
+func csp(v: float, strategy: Variant = null) -> float: return _custom(strategy).resolve(metrics).scale_text(v)
+func cspPx(v: float, strategy: Variant = null) -> float: return csp(v, strategy) * metrics.density
+
+func _custom(strategy: Variant) -> AppDimensStrategy:
+	if strategy is AppDimensStrategy:
+		return strategy
+	if strategy is String or strategy is StringName:
+		var found := AppDimensStrategy.find(strategy)
+		if found == null:
+			found = AppDimensStrategy.formula(strategy)
+		if found != null:
+			return found
+		push_error("AppDimens: '%s' is neither a strategy id nor a formula (%s)" % [strategy, AppDimensStrategy.last_error])
+	return AppDimensStrategy.get_default()

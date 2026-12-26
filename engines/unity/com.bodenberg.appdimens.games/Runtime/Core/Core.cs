@@ -84,16 +84,26 @@ namespace AppDimens
             DiagonalScale = Math.Sqrt(MinDim * MinDim + MaxDim * MaxDim) / Constants.BaseDiagonalDp;
             PerimeterScale = (MinDim + MaxDim) / Constants.BasePerimeterDp;
             LogarithmicScale = LogScale(Sw);
-            for (int s = 0; s < Constants.StrategyCount; s++)
-                for (int v = 0; v < Constants.VariantCount; v++)
+            // The 11 variants read only three axes, so log and pow run once per axis and not once per slot.
+            for (int v = 0; v < Constants.VariantCount; v++)
+            {
+                int read = (int)Effective((Qualifier)VQ[v], (Inverter)VInv[v], IsLandscape, IsPortrait);
+                for (int s = 0; s < Constants.StrategyCount; s++)
                 {
-                    var q = (Qualifier)VQ[v]; var inv = (Inverter)VInv[v];
-                    double plain = ComputeFactor((Strategy)s, q, inv, false, false);
-                    double ar = ComputeFactor((Strategy)s, q, inv, false, true);
                     int b = s * Constants.SlotCount + v * 4;
-                    _table[b] = (float)plain; _table[b + 1] = (float)ar;
-                    _table[b + 2] = i.MultiWindow ? 1f : (float)plain; _table[b + 3] = i.MultiWindow ? 1f : (float)ar;
+                    if (v < 3)
+                    {
+                        _table[b] = (float)ComputeFactor((Strategy)s, (Qualifier)v, Inverter.Default, false, false);
+                        _table[b + 1] = (float)ComputeFactor((Strategy)s, (Qualifier)v, Inverter.Default, false, true);
+                    }
+                    else
+                    {
+                        int from = s * Constants.SlotCount + read * 4;
+                        _table[b] = _table[from]; _table[b + 1] = _table[from + 1];
+                    }
+                    _table[b + 2] = i.MultiWindow ? 1f : _table[b]; _table[b + 3] = i.MultiWindow ? 1f : _table[b + 1];
                 }
+            }
         }
 
         static bool Pos(double v) { return v > 0 && !double.IsInfinity(v) && !double.IsNaN(v); }
@@ -124,8 +134,22 @@ namespace AppDimens
 
         public float SpaceW(float percent) { return percent * 0.01f * (float)Input.Width; }
         public float SpaceH(float percent) { return percent * 0.01f * (float)Input.Height; }
+        public float SpaceSw(float percent) { return percent * 0.01f * (float)Input.SmallestWidth; }
+
+        /// <summary>Physical sizes in logical units; the <c>Px</c> versions give pixels.</summary>
         public float Mm(float v) { return (float)(v / 25.4 * Input.Dpi / Input.Density); }
+        public float Cm(float v) { return (float)(v / 2.54 * Input.Dpi / Input.Density); }
         public float Inch(float v) { return (float)(v * Input.Dpi / Input.Density); }
+        public float MmPx(float v) { return (float)(v / 25.4 * Input.Dpi); }
+        public float CmPx(float v) { return (float)(v / 2.54 * Input.Dpi); }
+        public float InchPx(float v) { return (float)(v * Input.Dpi); }
+        /// <summary>Text of a physical size for a toolkit that applies the user's font scale itself: the scale is divided out.</summary>
+        public float MmSp(float v) { return (float)(v / 25.4 * Input.Dpi / Input.Density / Input.FontScale); }
+        public float CmSp(float v) { return (float)(v / 2.54 * Input.Dpi / Input.Density / Input.FontScale); }
+        public float InchSp(float v) { return (float)(v * Input.Dpi / Input.Density / Input.FontScale); }
+        /// <summary>Corner radius in the unit of <paramref name="v"/>: <c>RadiusFromDiameter(m.Mm(10))</c>.</summary>
+        public static float RadiusFromDiameter(float v) { return v * 0.5f; }
+        public static float RadiusFromCircumference(float v) { return (float)(v / (2 * Math.PI)); }
 
         static Qualifier Effective(Qualifier q, Inverter inv, bool land, bool port)
         {
@@ -205,6 +229,64 @@ namespace AppDimens
             Token t;
             return Token.TryParse(token, out t) ? Resolve(t, value) : value;
         }
+    }
+
+    /// <summary>
+    /// Candidates <c>min, min + step, …, max</c> of an auto-size range, and the largest one that fits (binary search, no allocation).
+    /// A reversed range is swapped, a step ≤ 0 gives only the smaller end, and at most 4096 candidates are considered.
+    /// </summary>
+    public struct ResizeRange
+    {
+        public const int MaxSteps = 4096;
+        public readonly float Min, Max, Step;
+        /// <summary>Number of candidates, 1 to 4096 (0 only in <c>default(ResizeRange)</c>).</summary>
+        public readonly int Count;
+        readonly bool _endsAtMax;
+
+        public ResizeRange(float min, float max, float step)
+        {
+            Min = max < min ? max : min; Max = max < min ? min : max; Step = step;
+            Count = 1; _endsAtMax = false;
+            if (!(step > 0)) return;
+            double whole = ((double)Max - Min) / step + 1e-4;
+            if (whole >= MaxSteps - 1) Count = MaxSteps;
+            else if (whole >= 0)
+            {
+                Count = (int)whole + 1;
+                if (Min + (double)(Count - 1) * step < Max - step * 1e-4) { Count++; _endsAtMax = true; }
+            }
+        }
+
+        /// <summary>Candidate <paramref name="index"/>, from 0 to <see cref="Count"/> − 1.</summary>
+        public float this[int index]
+        {
+            get
+            {
+                if (index <= 0) return Min;
+                if (_endsAtMax && index >= Count - 1) return Max;
+                double v = Min + (double)index * Step;
+                return v > Max ? Max : (float)v;
+            }
+        }
+
+        /// <summary>Largest candidate for which <paramref name="fits"/> is true; false (and 0) when none fits.</summary>
+        public bool TryFit(Predicate<float> fits, out float best)
+        {
+            int left = 0, right = Count - 1;
+            bool found = false;
+            best = 0;
+            while (left <= right)
+            {
+                int mid = (left + right) / 2;
+                float c = this[mid];
+                if (fits(c)) { best = c; found = true; left = mid + 1; }
+                else right = mid - 1;
+            }
+            return found;
+        }
+
+        /// <summary>Same search, but gives <see cref="Min"/> when nothing fits.</summary>
+        public float Fit(Predicate<float> fits) { float best; return TryFit(fits, out best) ? best : Min; }
     }
 
     /// <summary>Parsed family token ("sdp", "asdpa", "hdpLw", "sdpPxiaPh", "logssp"…).</summary>
