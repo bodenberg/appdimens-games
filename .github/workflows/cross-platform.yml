@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  CONFORMANCE_KIT: 8939c4127c8d557fbb13186ad537576a9407e872 # bodenberg/appdimens: the shared cases every library passes
+  CONFORMANCE_KIT: 43a87b7820289c329a9de05d85bc22d42d935af9 # bodenberg/appdimens: the shared cases every library passes
 
 jobs:
   oracle:

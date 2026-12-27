@@ -31,6 +31,7 @@ const _RANGES := ["smallestWidth", "width", "height", "aspectRatio"]
 const _DEFAULTS := {"ref_w": 300.0, "ref_h": 533.0, "axis": 0, "curve": ["linear", 0.0], "multiplier": 1.0, "ar": false, "k": null,
 	"min_f": null, "max_f": null, "min_v": null, "max_v": null, "font_max": INF, "ignore_mw": false, "formula": null}
 const _MAX_FORMULAS := 256
+const _MAX_JSON_DEPTH := 64
 
 ## Why the last load_json(), define() or formula() was refused.
 static var last_error := ""
@@ -90,8 +91,9 @@ static func load_json(text: String) -> bool:
 	var json := JSON.new()
 	if json.parse(text) != OK:
 		return _refuse("line %d: %s" % [json.get_error_line(), json.get_error_message()])
-	if _has_trailing_comma(text):
-		return _refuse("a comma before ']' or '}' is not valid JSON")
+	var problem := _text_problem(text)
+	if problem != "":
+		return _refuse(problem)
 	return load_data(json.data)
 
 ## Same as load_json() for data that is already parsed.
@@ -480,10 +482,11 @@ static func _check_bounds(c: Dictionary) -> void:
 	if (c.min_v != null and c.min_v < 0.0) or (c.max_v != null and c.max_v < 0.0):
 		_problem("valueClamp must be >= 0")
 
-## Godot's JSON parser accepts "[1,]", which the other platforms refuse.
-static func _has_trailing_comma(text: String) -> bool:
+## What Godot's JSON parser accepts and the other platforms refuse: "[1,]" and more than 64 nested levels. "" when nothing.
+static func _text_problem(text: String) -> String:
 	var in_string := false
 	var comma := false
+	var depth := 0
 	var i := 0
 	while i < text.length():
 		var c := text[i]
@@ -496,8 +499,14 @@ static func _has_trailing_comma(text: String) -> bool:
 			in_string = true
 			comma = false
 		elif comma and (c == "]" or c == "}"):
-			return true
+			return "a comma before ']' or '}' is not valid JSON"
 		elif not c in " \t\r\n":
 			comma = c == ","
+			if c == "[" or c == "{":
+				depth += 1
+				if depth > _MAX_JSON_DEPTH:
+					return "nested too deeply"
+			elif c == "]" or c == "}":
+				depth -= 1
 		i += 1
-	return false
+	return ""
