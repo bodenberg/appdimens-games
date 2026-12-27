@@ -5,10 +5,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
+import android.os.ParcelFileDescriptor
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.appdimens.games.core.GameMetrics
 import com.appdimens.games.core.GameScreen
 import com.appdimens.games.graphics.UpscaleQuality
 import java.io.File
@@ -70,6 +72,39 @@ class SampleTest {
             settle()
             picture("$name-landscape")
         }
+    }
+
+    private fun shell(command: String) =
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
+            .bufferedReader().use { it.readText() }
+
+    /** `GameScreen.follow`: the game never says the size of its window. */
+    @Test fun theGameFollowsItsWindow() {
+        GameScreen.update(GameMetrics.of(1, 1))
+        open<GlGameActivity>().use { scenario ->
+            waitFor("the first window") { GameScreen.metrics().run { screenWidthDp > 1 && screenHeightDp > screenWidthDp } }
+            scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+            waitFor("landscape") { GameScreen.metrics().run { screenWidthDp > screenHeightDp } }
+            val density = GameScreen.metrics().densityDpi
+            try {
+                shell("wm density ${density + 60}") // the activity stays, with other resources
+                waitFor("the display size of the settings") { GameScreen.metrics().densityDpi == density + 60 }
+                shell("settings put system font_scale 1.3")
+                waitFor("the text size of the settings") { GameScreen.metrics().fontScale == 1.3f }
+            } finally {
+                shell("settings put system font_scale 1.0")
+                shell("wm density reset")
+            }
+            waitFor("the settings back") { GameScreen.metrics().run { densityDpi == density && fontScale == 1f } }
+        }
+        var changes = 0
+        val stop = GameScreen.addListener { changes++ }
+        shell("settings put system font_scale 1.3")
+        settle()
+        shell("settings put system font_scale 1.0")
+        settle()
+        stop()
+        assertEquals("a destroyed activity is not followed", 0, changes)
     }
 
     @Test fun everyUpscalingMode() {

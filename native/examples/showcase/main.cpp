@@ -16,7 +16,7 @@
 #include "scene.hpp" // OpenGL before raylib
 #include "raylib.h"
 #include "rlgl.h"
-#include "appdimens/games.h"
+#include "appdimens/window.h" // after raylib.h: it follows the window of raylib
 #include "appdimens/appdimens_custom.h"
 
 namespace {
@@ -41,6 +41,7 @@ double arcade_factor(const adc_screen *s, void *) { return std::clamp(s->smalles
 class App {
 public:
     App() {
+        adg_window_init(&screen); // the sizes below are for 1080p, the default reference
         arcade = adc_custom_factor("arcadeHud", arcade_factor, nullptr);
         std::ifstream file(SHOWCASE_DIR "/strategies.json");
         std::stringstream text;
@@ -51,17 +52,15 @@ public:
     }
     ~App() { adc_free(arcade); adc_reset(); }
 
-    /** Everything on the screen comes from this snapshot. Call it when the window, the monitor or a setting changes. */
-    void measure(float width_px, float height_px, float content_scale, float dpi) {
-        adg_surface s;
-        adg_surface_default(&s, width_px, height_px);
-        s.mode = mode;
-        s.param = mode == ADG_SCALE_CONTENT ? content_scale : mode == ADG_SCALE_DPI ? dpi : 1080; // sizes below are for 1080p
-        s.dpi = dpi;
-        s.font_scale = font_scale;
-        adg_metrics_from_surface(&m, &s);
-        m.generation = ++generation;
-        width = width_px; height = height_px;
+    /** Everything on the screen comes from the snapshot in `screen`, which follows the window by itself. */
+    void follow() {
+        apply_settings();
+        adg_window_follow_raylib(&screen);
+    }
+    /** A size that is not the one of the window, for --check. */
+    void measure(float width_px, float height_px) {
+        apply_settings();
+        adg_window_update(&screen, width_px, height_px, 1, 96);
     }
 
     void draw(GLuint fbo, float seconds) {
@@ -93,20 +92,26 @@ public:
         // The settings that change every number above.
         x = margin; y = height - margin - px(44);
         for (auto [name, value] : {std::pair{"reference 1080p", ADG_SCALE_REFERENCE}, std::pair{"content scale", ADG_SCALE_CONTENT}, std::pair{"physical dpi", ADG_SCALE_DPI}})
-            if (button(name, mode == value)) { mode = value; dirty = true; }
-        if (button("text -", false)) { font_scale = std::max(0.8f, font_scale - 0.1f); dirty = true; }
-        if (button("text +", false)) { font_scale = std::min(2.0f, font_scale + 0.1f); dirty = true; }
+            if (button(name, mode == value)) mode = value;
+        if (button("text -", false)) font_scale = std::max(0.8f, font_scale - 0.1f);
+        if (button("text +", false)) font_scale = std::min(2.0f, font_scale + 0.1f);
     }
 
     Page page = Page::Strategies;
     SceneOptions options;
     Scene scene;
-    ad_metrics m{};
+    adg_window screen{};
+    const ad_metrics &m = screen.metrics;
+    const float &width = screen.surface.width_px, &height = screen.surface.height_px;
     adg_scale_mode mode = ADG_SCALE_REFERENCE;
     float font_scale = 1;
-    bool dirty = false, json_ok = false;
+    bool json_ok = false;
 
 private:
+    void apply_settings() {
+        screen.surface.mode = mode;
+        screen.surface.font_scale = font_scale;
+    }
     // In reference mode the result already is in pixels; in the other two it is in dp and needs the density.
     float px(ad_real v, ad_strategy s = AD_AUTO) const { return mode == ADG_SCALE_REFERENCE ? adg_ref_px(&m, s, v) : adg_dp_to_px(&m, s, v / 2); }
     float text_px(ad_real v) const { return px(v) * static_cast<float>(m.in.font_scale); }
@@ -263,15 +268,9 @@ private:
     }
 
     adc_strategy *arcade = nullptr;
-    float width = 1, height = 1, margin = 0, x = 0, y = 0, clock = 0;
-    uint32_t generation = 0;
+    float margin = 0, x = 0, y = 0, clock = 0;
     bool clicked = false;
 };
-
-float monitor_dpi() {
-    const int monitor = GetCurrentMonitor(), mm = GetMonitorPhysicalWidth(monitor);
-    return mm > 0 ? static_cast<float>(GetMonitorWidth(monitor)) * 25.4f / static_cast<float>(mm) : 96;
-}
 
 int check(App &app, const std::string &folder) {
     int failures = 0;
@@ -281,7 +280,7 @@ int check(App &app, const std::string &folder) {
     struct Size { int w, h; const char *name; };
     for (const Size size : {Size{1920, 1080, "wide"}, Size{1080, 1920, "tall"}, Size{2560, 1080, "ultrawide"}, Size{3840, 2160, "4k"}}) {
         const RenderTexture2D canvas = LoadRenderTexture(size.w, size.h);
-        app.measure(static_cast<float>(size.w), static_cast<float>(size.h), 1, 96);
+        app.measure(static_cast<float>(size.w), static_cast<float>(size.h));
         const auto draw = [&](const std::string &name, int frames) {
             for (int i = 0; i < frames; i++) {
                 BeginTextureMode(canvas);
@@ -316,8 +315,16 @@ int check(App &app, const std::string &folder) {
         UnloadRenderTexture(canvas);
     }
     // At the reference resolution every strategy returns the design value.
-    app.measure(1080, 1920, 1, 96);
+    app.measure(1080, 1920);
     expect(std::fabs(adg_ref_px(&app.m, AD_SCALED, 100) - 100) < 0.01f, "100 sdp at 1080p is 100 px");
+    // The real window: what is drawn follows its size without being told.
+    for (const Size size : {Size{800, 600, ""}, Size{600, 1000, ""}}) {
+        SetWindowSize(size.w, size.h);
+        for (int i = 0; i < 100 && GetRenderWidth() != size.w; i++) { WaitTime(0.02); PollInputEvents(); } // the system takes a moment
+        app.follow();
+        expect(std::lround(app.width) == GetRenderWidth() && std::lround(app.height) == GetRenderHeight(), "follows the window");
+        expect(std::fabs(adg_ref_px(&app.m, AD_SCALED, 108) - 60) < 0.01f, "108 sdp is 60 px in a window of 600");
+    }
     std::printf("showcase: %d failures\n", failures);
     return failures ? 1 : 0;
 }
@@ -338,15 +345,9 @@ int main(int argc, char **argv) {
         } else if (checking) {
             result = check(app, argc > 2 ? argv[2] : "");
         } else {
-            Vector2 last{};
-            float last_scale = 0;
             while (!WindowShouldClose()) {
-                const Vector2 size{static_cast<float>(GetRenderWidth()), static_cast<float>(GetRenderHeight())};
-                const float scale = GetWindowScaleDPI().x;
-                if (size.x != last.x || size.y != last.y || scale != last_scale || app.dirty) {
-                    app.measure(size.x, size.y, scale, monitor_dpi());
-                    last = size; last_scale = scale; app.dirty = false;
-                }
+                app.follow();
+                const float scale = app.screen.content_scale;
                 BeginDrawing();
                 // Everything is laid out in physical pixels: undo the scale that raylib applies on high-density screens.
                 rlPushMatrix();

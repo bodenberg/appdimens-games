@@ -18,10 +18,10 @@ import kotlin.math.sin
 
 /**
  * [EN] OpenGL ES game demo: continuous render loop using the Kotlin kernels.
- * `onSurfaceChanged` publishes the new snapshot — every subsequent frame auto-adjusts.
+ * `GameScreen.follow` publishes every new window — every subsequent frame auto-adjusts.
  *
  * [PT] Demo de jogo em OpenGL ES: loop de render contínuo com os kernels Kotlin.
- * `onSurfaceChanged` publica o novo snapshot — todo frame seguinte se ajusta sozinho.
+ * `GameScreen.follow` publica cada janela nova — todo frame seguinte se ajusta sozinho.
  */
 class GlGameActivity : Activity() {
 
@@ -29,9 +29,10 @@ class GlGameActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        GameScreen.follow(this)
         glView = GLSurfaceView(this).apply {
             setEGLContextClientVersion(2)
-            setRenderer(GameRenderer(this@GlGameActivity))
+            setRenderer(GameRenderer())
             renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
         }
         setContentView(glView)
@@ -41,7 +42,7 @@ class GlGameActivity : Activity() {
     override fun onPause() { super.onPause(); glView.onPause() }
 }
 
-internal class GameRenderer(private val activity: Activity) : GLSurfaceView.Renderer {
+internal class GameRenderer : GLSurfaceView.Renderer {
 
     private val vertexShader = """
         attribute vec4 aPos;
@@ -68,7 +69,6 @@ internal class GameRenderer(private val activity: Activity) : GLSurfaceView.Rend
     private lateinit var quadBuffer: FloatBuffer
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-        GameScreen.updateFromContext(activity, fullscreen = true)
         program = buildProgram()
         posLoc = android.opengl.GLES20.glGetAttribLocation(program, "aPos")
         colorLoc = android.opengl.GLES20.glGetUniformLocation(program, "uColor")
@@ -82,8 +82,6 @@ internal class GameRenderer(private val activity: Activity) : GLSurfaceView.Rend
         aspect = if (height > 0) width.toFloat() / height else 1f
         surfaceW = width.coerceAtLeast(1).toFloat()
         surfaceH = height.coerceAtLeast(1).toFloat()
-        // AUTO-ADJUST HOOK: publish the resized window to the whole library.
-        GameScreen.updateFromContext(activity, fullscreen = true)
     }
 
     // Custom scaling (library-custom): factor from the window width, declared once.

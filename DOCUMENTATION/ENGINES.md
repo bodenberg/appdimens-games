@@ -1,5 +1,40 @@
 # Engines
 
+## The window is followed for you
+
+A game should not write the size of its window. Everywhere below the size, the rotation, the split screen, the scale of the
+system and the monitor are read from the window, and followed.
+
+| Where | What you write |
+|---|---|
+| Unity, Unreal, Godot, Jetpack Compose (`AppDimensProvider`) | nothing else |
+| Android without Compose | `GameScreen.follow(this)` in `onCreate` |
+| GLFW | `adg_window_follow_glfw(&screen, window)` in every frame |
+| SDL 2, SDL 3 | `adg_window_follow_sdl(&screen, window)` in every frame |
+| raylib (C, C++) | `adg_window_follow_raylib(&screen)` in every frame |
+| MonoGame, FNA | `new FollowedWindow(() => new WindowReading(GraphicsDevice.PresentationParameters.BackBufferWidth, GraphicsDevice.PresentationParameters.BackBufferHeight))` |
+| Stride | `new FollowedWindow(() => new WindowReading(GraphicsDevice.Presenter.BackBuffer.Width, GraphicsDevice.Presenter.BackBuffer.Height))` |
+| Silk.NET | `new FollowedWindow(() => new WindowReading(window.FramebufferSize.X, window.FramebufferSize.Y))` |
+| Raylib-cs | `new FollowedWindow(() => new WindowReading(GetRenderWidth(), GetRenderHeight(), GetWindowScaleDPI().X))` |
+| any other window | C: `adg_window_update(&screen, w, h, scale, dpi)` · .NET: the same `FollowedWindow`, with its size |
+
+In .NET call `window.Follow()` in every frame: it is true when something changed, and `64f.ASdp()` already gives the new sizes.
+`adg_window` and `FollowedWindow` ask for the size in each frame, so no event is missed and no callback of the game is replaced.
+
+```c
+#include <GLFW/glfw3.h>
+#include <appdimens/window.h>        // after the header of the library that opens the window
+
+adg_window screen;
+adg_window_init(&screen);            // screen.surface.param = 720 for a design made at 720p
+while (!glfwWindowShouldClose(window)) {
+    if (adg_window_follow_glfw(&screen, window)) relayout();
+    float hud = adg_ref_px(&screen.metrics, AD_AUTO, 64);
+}
+```
+
+A size of your own is for what is not a window: a texture, a second view of a split screen, a server, a test.
+
 ## Unity
 Install the UPM package (`engines/unity/com.bodenberg.appdimens.games`, Unity 2019.4+). `AppDimensScreen` is created
 before the first scene and publishes a snapshot whenever `Screen.width/height/dpi/safeArea/fullScreen` change.
@@ -43,12 +78,14 @@ Copy `engines/godot/addons/appdimens`, enable the plugin (adds the `AppDimens` a
 ## Custom C / C++ engines
 `add_subdirectory(native)` and link `AppDimens::games_headers` (header-only) or `AppDimens::games` (C ABI + live snapshot).
 C++ token calls over the live snapshot: `#include "appdimens/tokens.hpp"` → `appdimens::asdp(64)`, literals
-`64_asdp` (`using namespace appdimens::literals`). Works with SDL2/3, GLFW, raylib, sokol, bgfx, Dear ImGui (`io.FontGlobalScale = factor`, `style.ScaleAllSizes(factor)`).
+`64_asdp` (`using namespace appdimens::literals`). `appdimens/window.h` [follows the window](#the-window-is-followed-for-you).
+Works with SDL2/3, GLFW, raylib, sokol, bgfx, Dear ImGui (`io.FontGlobalScale = factor`, `style.ScaleAllSizes(factor)`).
 Example program: [`native/examples/showcase`](../native/examples/showcase).
 
 ## .NET engines
-`dotnet/AppDimens.Games` (netstandard2.0): MonoGame/FNA (`GraphicsDevice.PresentationParameters.BackBufferWidth`),
-Stride, Godot .NET, Unity. Publish with `GameDimens.Publish(new Surface(w, h))`, then `64f.ASdp()`, `24f.FTSdp()` …
+`dotnet/AppDimens.Games` (netstandard2.0): MonoGame, FNA, Stride, Godot .NET, Unity. `FollowedWindow` [follows the
+window](#the-window-is-followed-for-you), then `64f.ASdp()`, `24f.FTSdp()` … For a size of your own, publish it with
+`GameDimens.Publish(new Surface(w, h))`.
 Example program: [`dotnet/AppDimens.Games.Showcase`](../dotnet/AppDimens.Games.Showcase).
 
 ## Other languages

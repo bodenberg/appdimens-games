@@ -26,6 +26,8 @@ reverse-Z, infinite far, row/column major), adg_fov_for_aspect (HOR_PLUS|VERT_MI
 adg_sensitivity_scale, adg_upscale_ratio/render_size/mip_bias/jitter (FSR1/2/3, DLSS, XeSS, MetalFX, TSR, PSSR, SGSR, SGSR2, ASR, NSS, ANF),
 adg_apply_jitter (the only right way to put the jitter in a matrix),
 adg_dynres_*, adg_safe_rect, adg_hud_band, adg_min_text_px, adg_min_touch_px, adg_lod_distance, adg_pixel_snap.
+window.h (include after GLFW/SDL2/SDL3/raylib): adg_window_init, then adg_window_follow_glfw|_sdl|_raylib per frame → 1 when size, scale or
+monitor changed; screen.metrics; any other window: adg_window_update(&w, wpx, hpx, scale, dpi). .NET: FollowedWindow(() => new WindowReading(w, h[, scale, dpi])).Follow().
 graphics.h: adg_device + adg_pick_upscaler/adg_pick_framegen, adg_plan_framegen (multiplier, render_fps), adg_should_skip_generation,
 adg_governor_init/thermal/update (GPU time + heat → scale, fps), adg_supersample_size, adg_frame, adg_reprojection, adg_params_*.
 gl_frame.h (OpenGL 3.3/ES 3.0/WebGL 2): adg_gl_init/spatial/temporal/downscale/sharpen/interpolate_begin/interpolate/shutdown.
@@ -75,7 +77,8 @@ Vec2/Vec3 · RectF · ViewportMode{FIT_ALL,FIT_WIDTH,FIT_HEIGHT,STRETCH,CROP} + 
 WorldScale.fitPx/fillPx = min/max(winW/designW, winH/designH)·density — identical to FIT_ALL/CROP (native scaleVecFit too)
 
 ## Engine wiring (non-Compose)
-Activity/Surface/Vulkan: GameScreen.updateFromContext(context[, fullscreen]) per resize/config change.
+Activity/Surface/Vulkan: GameScreen.follow(activity) once in onCreate (resize, rotation, split screen, fold, font size, density; ends with the activity).
+One reading: GameScreen.updateFromContext(context[, fullscreen]).
 
 ## Native engines
 C++20 header-only: namespace appdimens::games — Metrics::make + updateMetrics + metrics()/invariantMetrics();

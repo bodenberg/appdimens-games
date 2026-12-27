@@ -7,6 +7,7 @@ clang-cl, MinGW), Proton/Wine, Linux x64/arm64, Steam Deck, macOS, iOS/tvOS, And
 |---|---|
 | `include/appdimens/appdimens.h` | portable C99 core (12 strategies, tokens) — shared with Qt, GTK and LVGL |
 | `include/appdimens/games.h` | viewports, OpenGL/Vulkan/D3D/Metal/WebGPU projections, FOV, upscaling, HUD, LOD |
+| `include/appdimens/window.h` | reads and follows the window of GLFW, SDL 2, SDL 3 or raylib |
 | `include/appdimens/graphics.h` | which upscaler and frame generator, frame plan, governor, shader parameters |
 | `include/appdimens/gl_frame.h` | FSR 1, SGSR 1, SGSR 2, downscaling and frame generation on OpenGL 3.3, ES 3.0, WebGL 2 |
 | `include/appdimens/adapters.h` | fills the structures of the FSR, DLSS, XeSS, MetalFX, Arm and Adreno SDKs (C++) |
