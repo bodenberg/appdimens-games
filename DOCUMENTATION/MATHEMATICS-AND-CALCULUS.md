@@ -1,6 +1,6 @@
 # 🧮 AppDimens Games — Mathematics & Calculus
 
-> All kernels are validated by [`tools/oracle.py`](../tools/oracle.py) (30 cases, 0 failures) against the canonical family math (`appdimens-dynamic` 3.1.9 / `appdimens-kmp` 1.0.1).
+> All kernels are validated by [`tools/oracle.py`](../tools/oracle.py) (30 cases, 0 failures) against the canonical family math, and by the [conformance kit](https://github.com/bodenberg/appdimens/tree/main/conformance) shared by every AppDimens library, which is generated from `appdimens-dynamic`.
 
 ## Symbols
 
@@ -26,17 +26,17 @@ $$W_0 = 300\ \text{dp},\quad H_0 = 533\ \text{dp},\quad D_0 = 611.6305,\quad P_0
 |---|---|
 | SCALED | $f(b)=b\cdot\dfrac{d}{300}$; with AR: $b\left[1+(d-300)\left(\tfrac{0.10}{30}+K L_{AR}\right)\right]$ |
 | PERCENT literal | $f(p)=\dfrac{p}{100}\cdot d$ |
-| POWER | $f(b)=b\left(\dfrac{sw}{300}\right)^{0.75}$ |
-| FLUID | $\mathrm{clamp}_{band}(b\cdot0.8,\ b\cdot1.2;\ 320,768)$ linear inside band |
-| AUTO/BALANCED | $sw\le480:\ b\cdot\frac{sw}{300}$; else $b\left(\frac{480}{300}+0.4\ln(1+\frac{sw-480}{300})\right)$ |
-| LOGARITHMIC | $b(1+0.4\ln\frac{sw}{300})$ if $sw>300$, else $b(1-0.4\ln\frac{300}{sw})$ |
+| POWER | $f(b)=b\left(\dfrac{d}{300}\right)^{0.75}$ |
+| FLUID | $b\left[0.8+0.4\,\mathrm{clamp}\!\left(\tfrac{d-320}{768-320},0,1\right)\right]$ |
+| AUTO/BALANCED | $d\le480:\ b\cdot\frac{d}{300}$; else $b\left(\frac{480}{300}+0.4\ln(1+\frac{d-480}{300})\right)$ |
+| LOGARITHMIC | $b(1+0.4\ln\frac{d}{300})$ if $d>300$, else $b(1-0.4\ln\frac{300}{d})$ |
 | INTERPOLATED | $b+(b\frac{d}{300}-b)\cdot\tfrac12$ |
 | DIAGONAL | $b\cdot\dfrac{\sqrt{min^2+max^2}}{611.6305}$ |
 | PERIMETER | $b\cdot\dfrac{min+max}{833}$ |
 | FIT / FILL | $b\cdot\min/\max\left(\dfrac{min}{300},\ \dfrac{max}{533}\right)$ |
 | DENSITY | $b\cdot\rho$ |
 | World FIT / FILL (`WorldScale.fitPx/fillPx`, native `scaleVecFit`) | $\min/\max\left(\dfrac{w}{W_d},\ \dfrac{h}{H_d}\right)\cdot\rho$ px per world unit — identical to `ViewportMode.FIT_ALL` / `CROP` |
-| AR multiplier | $1 + K\ln\!\big((max/min)/1.78\big)$ |
+| AR multiplier (`a` names, every strategy except SCALED and PERCENT, which use the additive form above) | $1 + K\ln\!\big((max/min)/1.78\big)$ |
 
 ## Custom strategies (`cdp`)
 
@@ -64,7 +64,7 @@ Computed **once per window snapshot** (`GameMetrics.make`), consumed as single m
 ```mermaid
 journey
     title Lifecycle of a dimension call
-    sections
+    section Window change to frame
       Resize: 1: Surface/config change → GameScreen.update
       Snapshot: 3: Factors computed once (exact ln)
       Frame: 5: kernel = base × factor (≈2 ns)

@@ -12,7 +12,7 @@ Repository layout (one folder per platform: `android/`, `native/`, `engines/`, `
 | [ENGINES.md](ENGINES.md) | Unity, Unreal Engine 5, Godot 4, custom C/C++, .NET, other languages |
 | [GENRES.md](GENRES.md) | recipes for 2D, pixel art, 3D, FPS, open world/AAA, racing, strategy, mobile, TV, handheld, VR |
 
-> **Artifact:** `io.github.bodenberg:appdimens-games:3.3.0` (+13 satellites, BOM, native)
+> **Artifact:** `io.github.bodenberg:appdimens-games:3.3.0` (+13 satellites, BOM, native). 3.3.0 is not on Maven Central yet, see [Installation](../README.md#-installation).
 
 ## Quick links
 
