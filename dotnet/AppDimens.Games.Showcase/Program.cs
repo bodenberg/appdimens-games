@@ -40,46 +40,49 @@ sealed class App : IDisposable
         s => Math.Clamp(s.Sw / 360f, 0.85f, 1.6f) * (s.Landscape ? 0.9f : 1f), "arcadeHud");
     readonly Scene _scene;
 
-    DimenMetrics _m = DimenMetrics.Reference;
+    readonly FollowedWindow _window; // everything on the screen comes from it, and it follows the window by itself
+    DimenMetrics _m => _window.Metrics;
+    WindowReading? _test;              // a size that is not the one of the window, for --check
     ScreenSnapshot _screen = new(300, 533);
     Page _page;
     ScaleMode _mode = ScaleMode.Reference;
     Mode _upscaling = Mode.Fsr1;
     UpscaleQuality _quality = UpscaleQuality.Quality;
-    bool _governor = true, _dirty, _clicked;
-    float _fontScale = 1, _width, _height, _margin, _x, _y, _clock;
+    bool _governor = true, _clicked;
+    float _width => _window.State.WidthPx;
+    float _height => _window.State.HeightPx;
+    float _fontScale = 1, _margin, _x, _y, _clock;
     Texture2D _image;
 
     public App(float refreshHz)
     {
         _scene = new Scene(refreshHz);
+        _window = new FollowedWindow(() => _test ?? ReadWindow()); // the sizes below are for 1080p, the default reference
         ScalingStrategies.LoadJson(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "strategies.json")));
     }
 
     public void Dispose() => _scene.Dispose();
 
-    /// <summary>Everything on the screen comes from this snapshot. Call it when the window, the monitor or a setting changes.</summary>
-    void Measure(float width, float height, float contentScale, float dpi)
+    static WindowReading ReadWindow()
     {
-        var surface = new Surface(width, height, _mode, _mode switch { ScaleMode.Content => contentScale, ScaleMode.Dpi => dpi, _ => 1080 }) { Dpi = dpi, FontScale = _fontScale };
-        _m = surface.ToMetrics();
-        _screen = new ScreenSnapshot((float)_m.Input.Width, (float)_m.Input.Height, (float)_m.Sw, (float)_m.Input.Density, _fontScale, _m.IsLandscape);
-        _width = width; _height = height;
+        int monitor = GetCurrentMonitor(), mm = GetMonitorPhysicalWidth(monitor);
+        return new WindowReading(GetRenderWidth(), GetRenderHeight(), GetWindowScaleDPI().X, mm > 0 ? GetMonitorWidth(monitor) * 25.4f / mm : 0);
+    }
+
+    void Follow()
+    {
+        (_window.Mode, _window.FontScale) = (_mode, _fontScale);
+        if (!_window.Follow()) return;
+        var i = _m.Input;
+        _screen = new ScreenSnapshot((float)i.Width, (float)i.Height, (float)_m.Sw, (float)i.Density, _fontScale, _m.IsLandscape);
     }
 
     public void Run()
     {
-        var last = Vector3.Zero;
         while (!WindowShouldClose())
         {
-            var scale = GetWindowScaleDPI().X;
-            var now = new Vector3(GetRenderWidth(), GetRenderHeight(), scale);
-            if (now != last || _dirty)
-            {
-                int monitor = GetCurrentMonitor(), mm = GetMonitorPhysicalWidth(monitor);
-                Measure(now.X, now.Y, scale, mm > 0 ? GetMonitorWidth(monitor) * 25.4f / mm : 96);
-                (last, _dirty) = (now, false);
-            }
+            Follow();
+            var scale = _window.State.ContentScale;
             RenderScene(GetFrameTime());
             BeginDrawing();
             // Everything is laid out in physical pixels: undo the scale that raylib applies on high-density screens.
@@ -116,9 +119,9 @@ sealed class App : IDisposable
         // The settings that change every number above.
         (_x, _y) = (_margin, _height - _margin - Px(44));
         foreach (var (name, mode) in new[] { ("reference 1080p", ScaleMode.Reference), ("content scale", ScaleMode.Content), ("physical dpi", ScaleMode.Dpi) })
-            if (Button(name, _mode == mode)) { _mode = mode; _dirty = true; }
-        if (Button("text -", false)) { _fontScale = Math.Max(0.8f, _fontScale - 0.1f); _dirty = true; }
-        if (Button("text +", false)) { _fontScale = Math.Min(2, _fontScale + 0.1f); _dirty = true; }
+            if (Button(name, _mode == mode)) _mode = mode;
+        if (Button("text -", false)) _fontScale = Math.Max(0.8f, _fontScale - 0.1f);
+        if (Button("text +", false)) _fontScale = Math.Min(2, _fontScale + 0.1f);
     }
 
     // In reference mode the result already is in pixels; in the other two it is in dp and needs the density.
@@ -270,6 +273,7 @@ sealed class App : IDisposable
     public int Check(string? folder)
     {
         var failures = 0;
+        void Measure(float w, float h) { _test = new WindowReading(w, h, 1, 96); Follow(); }
         void Expect(bool ok, string what) { if (!ok) { failures++; Console.WriteLine($"FAIL {what}"); } }
         if (folder != null) Directory.CreateDirectory(folder);
         void Shot(string name)
@@ -290,7 +294,7 @@ sealed class App : IDisposable
         }
         foreach (var (w, h, name) in new[] { (1920, 1080, "wide"), (1080, 1920, "tall"), (2560, 1080, "ultrawide"), (3840, 2160, "4k") })
         {
-            Measure(w, h, 1, 96);
+            Measure(w, h);
             foreach (var page in Enum.GetValues<Page>().Where(p => p != Page.Upscaling)) { _page = page; Shot($"{name}-{page}"); }
             if (w > 1920) continue;
             _page = Page.Upscaling;
@@ -305,14 +309,24 @@ sealed class App : IDisposable
         }
         // The governor lowers the resolution when the GPU is late (a software renderer always is).
         (_page, _governor, _upscaling) = (Page.Upscaling, true, Mode.Native);
-        Measure(1920, 1080, 1, 96);
+        Measure(1920, 1080);
         for (var i = 0; i < 30; i++) { RenderScene(1f / 60); BeginDrawing(); EndDrawing(); }
         Shot("governor");
         Expect(_scene.GpuMilliseconds > 0, "the GPU timer works");
         Expect(_scene.GpuMilliseconds < 20 || _scene.RenderSize.X < 1920, $"the governor lowers the resolution at {_scene.GpuMilliseconds:0} ms");
         // At the reference resolution every strategy returns the design value.
-        Measure(1080, 1920, 1, 96);
+        Measure(1080, 1920);
         Expect(MathF.Abs(_m.Sdp(100) - 100) < 0.01f, "100 sdp at 1080p is 100 px");
+        // The real window: what is drawn follows its size without being told.
+        _test = null;
+        foreach (var (w, h) in new[] { (800, 600), (600, 1000) })
+        {
+            SetWindowSize(w, h);
+            for (var i = 0; i < 100 && GetRenderWidth() != w; i++) { WaitTime(0.02); PollInputEvents(); } // the system takes a moment
+            Follow();
+            Expect(_width == GetRenderWidth() && _height == GetRenderHeight(), "follows the window");
+            Expect(MathF.Abs(_m.Sdp(108) - 60) < 0.01f, "108 sdp is 60 px in a window of 600");
+        }
         Console.WriteLine($"showcase: {failures} failures");
         return failures == 0 ? 0 : 1;
     }

@@ -17,6 +17,36 @@ static class Program
     static void True(bool c, string what) { checks++; if (!c) { fails++; Console.WriteLine("FAIL " + what); } }
 
     /// <summary>Everything graphics.h computes, compared with the C library's own output.</summary>
+    static void FollowsTheWindow()
+    {
+        var state = new WindowReading(1920, 1080);
+        var w = new FollowedWindow(() => state);
+        True(w.Metrics.Sdp(300) == 300 && w.Generation == 0, "the reference before the first frame");
+        True(w.Follow() && !w.Follow(), "true once per change");
+        Near(108f.Sdp(), 108, 1e-3, "the tokens follow the window");
+        state = new WindowReading(600, 1000, 2f, 200f);
+        True(w.Follow(), "resize");
+        Near(108f.Sdp(), 60, 1e-3, "108 px at 1080p in a window of 600");
+        Near(w.Metrics.Input.Dpi, 200, 1e-3, "dpi of the monitor");
+        state.WidthPx = 0;
+        True(!w.Follow(), "minimized");
+        Near(108f.Sdp(), 60, 1e-3, "minimized keeps the sizes");
+        state.WidthPx = 600;
+        w.Mode = ScaleMode.Content;
+        True(w.Follow(), "a setting of the game");
+        Near(w.Metrics.Input.Density, 2, 1e-6, "scale of the system");
+        state.ContentScale = 1;
+        True(w.Follow() && w.Metrics.Input.Density == 1, "another monitor");
+        w.Mode = ScaleMode.Dpi;
+        w.FontScale = 1.5f;
+        True(w.Follow(), "dpi mode");
+        Near(w.Metrics.Input.Density, 1.25, 1e-6, "density of 200 dpi");
+        Near(w.Metrics.Ssp(100) / w.Metrics.Sdp(100), 1.5, 1e-5, "text size");
+        var second = new FollowedWindow(() => new WindowReading(3840, 2160), publish: false);
+        float before = 108f.Sdp();
+        True(second.Follow() && 108f.Sdp() == before, "a second window does not touch the tokens");
+    }
+
     static void GraphicsGolden()
     {
         var g = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "graphics-golden.json"))).RootElement;
@@ -177,6 +207,7 @@ static class Program
         Near(10f.FTWemia(), lm.Resolve("ftwemia", 10f), 1e-5, "10f.FTWemia()");
         Near(10f.SdpPx(), lm.Resolve("sdpPx", 10f), 1e-5, "10f.SdpPx()");
         Near(10f.DGSdpa(), lm.Resolve("dgsdpa", 10f), 1e-5, "10f.DGSdpa()");
+        FollowsTheWindow();
         Console.WriteLine($"csharp: {checks} checks, {fails} failures");
         return fails;
     }

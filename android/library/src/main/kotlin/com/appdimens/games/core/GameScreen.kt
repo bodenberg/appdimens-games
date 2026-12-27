@@ -1,7 +1,9 @@
 package com.appdimens.games.core
 
+import android.app.Activity
 import android.content.Context
 import android.content.res.Configuration
+import androidx.annotation.MainThread
 import androidx.annotation.UiContext
 import com.appdimens.games.common.DpQualifier
 import com.appdimens.games.common.Inverter
@@ -22,15 +24,11 @@ import com.appdimens.games.common.UiModeType
  * FULLSCREEN (congelado) — ou devolvem o valor base em multi-janela real — mantendo
  * a semântica da família.
  *
- * Wire-up (non-Compose engines):
+ * Wire-up (non-Compose engines), one line:
  * ```kotlin
- * // Activity / SurfaceView:
- * override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) {
- *     GameScreen.updateFromContext(this, fullscreen = true)
- * }
- * override fun onConfigurationChanged(c: Configuration) {
- *     super.onConfigurationChanged(c)
- *     GameScreen.updateFromContext(this)
+ * override fun onCreate(savedInstanceState: Bundle?) {
+ *     super.onCreate(savedInstanceState)
+ *     GameScreen.follow(this)
  * }
  * ```
  */
@@ -77,6 +75,20 @@ object GameScreen {
     }
 
     /**
+     * [EN] Follows the window of [activity] by itself: resize, rotation, split screen, folding, font size and density.
+     * Call it once in `onCreate`; it ends when the activity is destroyed, or when you call the function it returns.
+     * Values read afterwards, in any thread, are the ones of the new window. In Compose use `AppDimensProvider` instead.
+     * Main thread only.
+     *
+     * [PT] Segue a janela de [activity] sozinho: redimensionar, girar, tela dividida, dobrar, tamanho da fonte e densidade.
+     * Chame uma vez no `onCreate`; termina quando a activity é destruída, ou ao chamar a função devolvida. Os valores lidos
+     * depois, em qualquer thread, são os da janela nova. No Compose use `AppDimensProvider`. Só na thread principal.
+     */
+    @JvmStatic
+    @MainThread
+    fun follow(activity: Activity): () -> Unit = WindowFollower(activity).apply { start() }::stop
+
+    /**
      * [EN] Rebuilds the snapshot from Android resources (dp units). Fullscreen is
      * detected by comparing the window configuration against the real display size
      * (split-screen/freeform windows are smaller than the display).
@@ -85,8 +97,11 @@ object GameScreen {
      * do display (janelas split-screen/freeform são menores que o display).
      */
     @JvmStatic
+    fun updateFromContext(@UiContext context: Context, fullscreen: Boolean? = null): GameMetrics =
+        read(context, fullscreen).also { update(it) }
+
     @Suppress("DEPRECATION")
-    fun updateFromContext(@UiContext context: Context, fullscreen: Boolean? = null): GameMetrics {
+    internal fun read(context: Context, fullscreen: Boolean?): GameMetrics {
         val cfg = context.resources.configuration
         val dm = context.resources.displayMetrics
 
@@ -101,7 +116,7 @@ object GameScreen {
             (windowW >= real.widthPixels - 1f && windowH >= real.heightPixels - 1f)
 
         val fs = fullscreen ?: (coversDisplay && !isMultiWindowLikely(cfg))
-        val m = GameMetrics(
+        return GameMetrics(
             screenWidthDp = cfg.screenWidthDp,
             screenHeightDp = cfg.screenHeightDp,
             smallestScreenWidthDp = cfg.smallestScreenWidthDp,
@@ -110,8 +125,6 @@ object GameScreen {
             uiMode = uiModeFrom(cfg),
             isFullscreen = fs
         )
-        update(m)
-        return m
     }
 
     /** Registers a resize listener. Returns an unregister handle. / Registra listener de resize. */

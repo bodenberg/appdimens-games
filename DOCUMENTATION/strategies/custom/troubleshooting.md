@@ -33,7 +33,7 @@ The line reads left to right: device class, axis value and reference, the curve 
 
 ## Frequent questions
 
-**Values do not change when the window resizes.** Kotlin `code.custom` reads `GameScreen`: call `GameScreen.updateFromContext(context)` (or `GameScreen.update(metrics)`) on surface and configuration changes. C# reads `AppDimensGames.Screen`: call `Screen.Update(…)` when the resolution changes. Compose reads `LocalDimenMetrics`, so wrap the UI in `AppDimensProvider { … }`. The `i` variants (`cdpi`, `Cdpi`) stay on the fullscreen reference by design.
+**Values do not change when the window resizes.** Kotlin `code.custom` reads `GameScreen`: call `GameScreen.follow(activity)` once in `onCreate`. C# reads `AppDimensGames.Screen`: call `Screen.Update(…)` when the resolution changes. Compose reads `LocalDimenMetrics`, so wrap the UI in `AppDimensProvider { … }`. The `i` variants (`cdpi`, `Cdpi`) stay on the fullscreen reference by design.
 
 **C# values are smaller than the Kotlin ones.** The units differ: C# `Cdp` / `Csp` return dp (use `CdpPx` / `CspPx` for pixels); Kotlin `cdp` / `csp` return px (use `cdpDp` / `cspDp` for dp).
 

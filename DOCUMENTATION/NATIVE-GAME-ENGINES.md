@@ -265,11 +265,10 @@ private:
 **Resize flow (GLSurfaceView hosts):**
 
 ```kotlin
-// Kotlin host — publish once per resize; native reads become consistent next frame.
-override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) {
-    GameScreen.updateFromContext(this, fullscreen = true)   // Kotlin hub (same values)
-    // OR purely native: call engine.onSurfaceChanged(w, h, dpi) through JNI.
-}
+// Kotlin host — in onCreate. The Kotlin hub follows the window by itself.
+GameScreen.follow(this)
+// The native side reads the same window when you mirror it: GameScreen.addListener { … NativeBridge.updateMetrics(…) }
+// OR purely native: call engine.onSurfaceChanged(w, h, dpi) through JNI.
 ```
 
 ---

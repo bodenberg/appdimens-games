@@ -4,32 +4,40 @@ import android.app.Activity
 import android.os.Bundle
 import android.view.Choreographer
 import android.view.Surface
-import android.view.SurfaceHolder
 import android.view.SurfaceView
 import com.appdimens.games.core.GameScreen
 import com.appdimens.games.jni.NativeBridge
 
 /**
- * [EN] The surface side of a Vulkan or custom C++ renderer, without the renderer: it publishes the metrics on every
- * `surfaceChanged`, runs the native kernels from the frame callback and fills the surface with a colour. A real engine puts
+ * [EN] The surface side of a Vulkan or custom C++ renderer, without the renderer: it follows the window,
+ * runs the native kernels from the frame callback and fills the surface with a colour. A real engine puts
  * its swapchain here; `adg_native_viewport()` of `appdimens/graphics.h` has the memory layout of `VkViewport`.
  *
- * [PT] O lado da superfície de um renderizador Vulkan ou C++, sem o renderizador: publica as métricas a cada
- * `surfaceChanged`, chama os kernels nativos no callback de quadro e pinta a superfície. Um motor real cria a swapchain aqui;
+ * [PT] O lado da superfície de um renderizador Vulkan ou C++, sem o renderizador: segue a janela,
+ * chama os kernels nativos no callback de quadro e pinta a superfície. Um motor real cria a swapchain aqui;
  * `adg_native_viewport()`, de `appdimens/graphics.h`, tem o mesmo layout de memória de `VkViewport`.
  */
-class SurfaceGameActivity : Activity(), SurfaceHolder.Callback2, Choreographer.FrameCallback {
+class SurfaceGameActivity : Activity(), Choreographer.FrameCallback {
 
     private lateinit var surfaceView: SurfaceView
+    private lateinit var stopListening: () -> Unit
     private var running = false
     private var fpsFrames = 0
     private var fpsWindowStart = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // THE resize story: each new window is published by itself, and all kernels adjust on the next frame.
+        stopListening = GameScreen.addListener(::publishNativeMetrics)
+        GameScreen.follow(this)
+        publishNativeMetrics()
         surfaceView = SurfaceView(this)
-        surfaceView.holder.addCallback(this)
         setContentView(surfaceView)
+    }
+
+    override fun onDestroy() {
+        stopListening()
+        super.onDestroy()
     }
 
     override fun onResume() {
@@ -44,36 +52,19 @@ class SurfaceGameActivity : Activity(), SurfaceHolder.Callback2, Choreographer.F
         super.onPause()
     }
 
-    // ─── Surface lifecycle → auto-adjust hooks ──────────────────────────────
-
-    override fun surfaceCreated(holder: SurfaceHolder) {
-        GameScreen.updateFromContext(this, fullscreen = true)
-        publishNativeMetrics()
-    }
-
-    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-        // THE resize story: new snapshot published; all kernels adjust on the next frame.
-        GameScreen.updateFromContext(this, fullscreen = true)
-        publishNativeMetrics()
-    }
-
     /** Mirrors the live snapshot into the C++ hub so JNI kernels stay in sync. */
     private fun publishNativeMetrics() {
         if (!NativeBridge.isAvailable) return
-        val cfg = resources.configuration
+        val m = GameScreen.metrics()
         NativeBridge.updateMetrics(
-            widthDp = cfg.screenWidthDp.toFloat(),
-            heightDp = cfg.screenHeightDp.toFloat(),
-            smallestWidthDp = cfg.smallestScreenWidthDp.toFloat(),
-            densityDpi = cfg.densityDpi.toFloat(),
-            fontScale = cfg.fontScale,
-            fullscreen = true
+            widthDp = m.screenWidthDp.toFloat(),
+            heightDp = m.screenHeightDp.toFloat(),
+            smallestWidthDp = m.smallestScreenWidthDp.toFloat(),
+            densityDpi = m.densityDpi.toFloat(),
+            fontScale = m.fontScale,
+            fullscreen = m.isFullscreen
         )
     }
-
-    override fun surfaceDestroyed(holder: SurfaceHolder) { /* demo */ }
-
-    override fun surfaceRedrawNeeded(holder: SurfaceHolder) { /* demo */ }
 
     // ─── Frame loop ─────────────────────────────────────────────────────────
 

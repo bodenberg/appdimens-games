@@ -46,7 +46,7 @@ Scope names (code and text; PascalCase in C#): `base` (formula only) `sw width h
 
 - **Units differ by runtime.** Kotlin `code.custom`: `cdp`, `cdpi`, `csp` return **px**; `cdpDp`, `cspDp` return dp. C#: `Cdp`, `Cdpi`, `Csp` return **dp**; `CdpPx`, `CspPx` return px. Compose returns `Dp` / `TextUnit`.
 - **Declare strategies once** (top-level `val`, `object GameStrategies`, `static readonly` field, or JSON). Never build them in `Update()`, `onDrawFrame` or a composable body. Inline text (`64.cdp("…")`, `64f.Cdp("…")`) is shared per text and is fine.
-- **Feed the window**: Kotlin code reads `GameScreen` (`GameScreen.updateFromContext(context)`), C# reads `AppDimensGames.Screen` (`Screen.Update(…)`), Compose needs `AppDimensProvider { }`.
+- **Feed the window**: Kotlin code reads `GameScreen` (`GameScreen.follow(activity)`), C# reads `AppDimensGames.Screen` (`Screen.Update(…)`), Compose needs `AppDimensProvider { }`.
 - **Lambdas are pure**: no game state, settings or time inside. Different state → different strategy or a rule.
 - **Prefer a factor** when the math is `base × screen-term`: it costs one multiply. Value-dependent strategies (per-value formula, `clampValue`) run the formula on every call (no per-value cache in Games). `base * sw / 360` misses the text fast path; write `base * (sw / 360)`.
 - **HUD pinned during resize** → `cdpi` / `Cdpi`; **values unscaled in split screen** → `ignoreMultiWindow = true`.

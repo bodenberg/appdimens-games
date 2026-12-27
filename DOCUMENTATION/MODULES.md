@@ -90,7 +90,7 @@ Satellites depend **only** on core (no cross-imports — family contract). Compo
 
 | 2.0.1 (deprecated) | 3.x (3.3.0) |
 |---|---|
-| `AppDimensGames.getInstance().initialize(ctx)` | `GameScreen.updateFromContext(ctx)` (compat: `GamesCompat.initialize`) |
+| `AppDimensGames.getInstance().initialize(ctx)` | `GameScreen.follow(activity)`, or `updateFromContext(ctx)` for one reading (compat: `GamesCompat.initialize`) |
 | `games.calculateButtonSize(48f)` | `48.sdpa(ctx)` (DEFAULT ≈ sdpa) |
 | `games.calculatePlayerSize(64f)` | `64.asdp(ctx)` (auto satellite) |
 | `GameVector2D` + `calculateVector2D` | `Vec2` + `WorldScale`/`ViewportTransform` (world layer) |

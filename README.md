@@ -93,9 +93,10 @@ Every binding uses the family tokens applied to a value, named like each languag
 
 
 ```c
-/* C / C++ — any engine */
-adg_surface s; adg_surface_default(&s, swapchain_w, swapchain_h);   // REFERENCE mode, 1080p design
-ad_metrics m;  adg_metrics_from_surface(&m, &s);
+/* C / C++ — any engine. The window is read and followed for you: GLFW, SDL 2, SDL 3, raylib */
+adg_window screen; adg_window_init(&screen);                        // appdimens/window.h; 1080p design
+if (adg_window_follow_glfw(&screen, window)) relayout();            // in every frame
+ad_metrics m = screen.metrics;                                      // or adg_metrics_from_surface() with a size of yours
 float bar   = adg_ref_px(&m, AD_AUTO, 320);       // 320 px at 1080p → px now (calm on 4K/ultrawide)
 float cross = adg_ref_px(&m, AD_FIT, 24);         // never overflows on 32:9 or portrait
 adg_viewport vp = adg_viewport_compute(ADG_VIEW_INTEGER, swapchain_w, swapchain_h, 320, 180); // pixel art
@@ -338,6 +339,10 @@ On-device comparison vs games-2.0.1 & dynamic-3.1.9: [`android/benchlab/`](andro
 - **Conformance:** the C core, the .NET and Unity C# sources and the Godot addon give the expected result in all 15,347 shared cases of the [AppDimens kit](https://github.com/bodenberg/appdimens/tree/main/conformance), checked in CI.
 - **Safer remote config:** in custom strategies, formulas and JSON documents nested without end are refused with the normal error (more than 64 levels, or 300 operators in a formula). In .NET and Unity they ended the process.
 - **Engines:** Unity UPM package, Unreal Engine 5 plugin (UMG DPI rule), Godot 4 addon, .NET package (MonoGame/FNA/Stride).
+- **The window is followed for you:** Android `GameScreen.follow(activity)`, C/C++ `appdimens/window.h` (GLFW, SDL 2, SDL 3, raylib)
+  and .NET `FollowedWindow` (MonoGame, FNA, Stride, raylib, Silk.NET) see resize, rotation, split screen and a change of monitor by
+  themselves, as Compose, Unity, Unreal and Godot already did. Passing a size still works.
+  See [ENGINES.md](DOCUMENTATION/ENGINES.md#the-window-is-followed-for-you).
 - **Graphics APIs:** native viewports/scissors/projections for OpenGL(ES)/WebGL, Vulkan, D3D11/12, Metal, WebGPU — reverse-Z, infinite far.
 - **Upscalers:** FSR 1/2/3, DLSS, XeSS, MetalFX, TSR, PSSR, SGSR presets → render size, mip bias, Halton jitter; dynamic resolution.
 - **Upscaling, downscaling and frame generation that run everywhere, phones included:** shaders for FSR 1, SGSR 1, SGSR 2, area

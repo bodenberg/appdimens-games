@@ -80,17 +80,13 @@ dependencies {
 }
 ```
 
-**Step 2 — wire the resize hook** (this is what makes everything auto-adjust)
+**Step 2 — follow the window** (this is what makes everything auto-adjust)
 
 ```kotlin
 class GameActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        GameScreen.updateFromContext(this)          // first publish
-    }
-    override fun onConfigurationChanged(c: Configuration) {
-        super.onConfigurationChanged(c)
-        GameScreen.updateFromContext(this)          // republish on rotate/split-screen
+        GameScreen.follow(this)     // rotate, split screen, fold, font size: published by itself
     }
 }
 ```
@@ -375,7 +371,7 @@ Escape hatch: `Number.toDynamicScaledDp/Px(ctx, qualifier, inverter, ignoreMulti
 
 ## 11. Common mistakes (avoid these!)
 
-1. ❌ Forgetting the resize hook (`GameScreen.updateFromContext` / `AppDimensProvider` / `updateMetrics`). Values freeze at the first measurement.
+1. ❌ Forgetting to follow the window (`GameScreen.follow` / `AppDimensProvider` / `updateMetrics`). Values freeze at the first measurement.
 2. ❌ Publishing a local `Metrics` in C++ (dangling address) — use `static`/member.
 3. ❌ Using `sdpi` everywhere — `i` is for elements that must NOT adapt (HUD locks), not a default.
 4. ❌ Mixing design-unit and px spaces: pick one (letterbox first, then kernels).

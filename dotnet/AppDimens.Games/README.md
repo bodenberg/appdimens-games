@@ -6,12 +6,18 @@ Responsive sizes for game HUDs and menus, viewports, cameras and upscaling decis
 ```csharp
 using AppDimens.Games;
 
-// on start and on every resize: window in pixels, short side of the design, DPI
-GameDimens.Publish(new Surface(width, height, ScaleMode.Reference, 1080f) { Dpi = dpi });
+// once: where the size is. In MonoGame and FNA:
+var window = new FollowedWindow(() => new WindowReading(GraphicsDevice.PresentationParameters.BackBufferWidth,
+                                                      GraphicsDevice.PresentationParameters.BackBufferHeight));
 
+// in every frame: resize, full screen, rotation and another monitor are seen by themselves
+if (window.Follow()) Relayout();
 float button = 64f.ASdp();   // 64 px at 1080p, in the pixels of this window
 float title  = 24f.FTSdp();
 ```
+
+`window.ReferencePx` is the short side of the resolution you design for (1080), and `window.FontScale` the text size that the
+player chose. Other libraries: [the line for each one](https://github.com/bodenberg/appdimens-games/blob/main/DOCUMENTATION/ENGINES.md#the-window-is-followed-for-you).
 
 - 13 scaling strategies, physical units and auto-resize; your own strategies are in
   [`AppDimens.Games.Custom`](https://www.nuget.org/packages/AppDimens.Games.Custom)

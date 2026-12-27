@@ -28,7 +28,7 @@ import com.appdimens.games.core.GameScreen
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        GameScreen.updateFromContext(this)
+        GameScreen.follow(this)
 
         setContent {
             val bg = Color(0xFF0D0F14)

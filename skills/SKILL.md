@@ -46,8 +46,9 @@ Never multiply by a factor by hand.
 3. **Auto-adjust is default.** Values follow window resizes. Suffix `i`
    (`ignoreMultiWindows`) = invariant: anchored to the frozen fullscreen snapshot.
    Suffix `a` = aspect-ratio refinement. `ia` = both.
-4. **Wire-up once per resize:** `GameScreen.updateFromContext(context)` in
-   Activity/Surface callbacks; wrap Compose content in `AppDimensProvider { }`.
+4. **Never write a window size.** Android: `GameScreen.follow(activity)` once in `onCreate`; Compose: `AppDimensProvider { }`.
+   C/C++: `appdimens/window.h` after the header of GLFW, SDL or raylib, then `adg_window_follow_glfw/_sdl/_raylib` in every
+   frame. .NET: `FollowedWindow` and `Follow()` in every frame. Unity, Unreal and Godot need nothing.
 5. **Hot paths must not allocate.** Prefer extension fast lanes or
    `GameMath.calculateXxxDp(base, metrics)` with a cached `GameMetrics`.
 

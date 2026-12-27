@@ -44,7 +44,8 @@ using AppDimens.Games;
 using AppDimensGames.Custom;
 
 float width = 3840, height = 2160, scale = 2;
-GameDimens.Publish(new Surface(width, height, ScaleMode.Reference, 1080f) { Dpi = 192 });
+var window = new FollowedWindow(() => new WindowReading(width, height, scale, 192f));
+if (!window.Follow() || window.Follow()) throw new Exception("the window is not followed");
 AppDimensGames.Screen.Update(width / scale, height / scale, 160f * scale);
 var hud = CustomGames.CustomScaleStrategy(s => s.Clamp(s.Width / 360f, 0.85f, 1.8f));
 
