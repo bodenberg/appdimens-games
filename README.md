@@ -41,6 +41,20 @@ in C, C++, C#, GDScript, Kotlin and Java.
 | [`dotnet/`](dotnet) | .NET / C#: MonoGame, FNA, Stride, Godot .NET, Unity drop-in | [dotnet/README.md](dotnet/README.md) |
 | [`DOCUMENTATION/`](DOCUMENTATION) · [`skills/`](skills) · [`tools/`](tools) | guides, agent skills, oracle and sync scripts | [DOCUMENTATION/README.md](DOCUMENTATION/README.md) |
 
+## 🚀 Example apps
+
+Every one shows all the strategies, custom strategies (code, formula, JSON), resize, physical units, text and its accessibility
+scale, window and viewports, and a 3D scene with upscaling.
+
+| Platform | Open | Checked in CI |
+|---|---|---|
+| Android | [`android/sample`](android/sample) | runs in an emulator |
+| C++ | [`native/examples/showcase`](native/examples/showcase) | runs on Linux, compiles on Windows and macOS |
+| .NET | [`dotnet/AppDimens.Games.Showcase`](dotnet/AppDimens.Games.Showcase) | runs on Linux |
+| Godot 4 | [`engines/godot/showcase`](engines/godot/showcase) | runs on Linux, both renderers |
+| Unity | [`engines/unity/demo`](engines/unity/demo) | compiles against stubs of the API |
+| Unreal | [`engines/unreal/Demo`](engines/unreal/Demo) | compiles and draws against stubs of the API |
+
 ## 🌍 Platforms, engines and APIs (3.3.0)
 
 | You ship with… | Use | Install |
@@ -155,6 +169,7 @@ implementation("io.github.bodenberg:appdimens-games:3.3.0")          // core
 //                   logarithmic,percent,perimeter,power,resize,units,custom*}
 // *custom: your own strategies (DOCUMENTATION/strategies/custom.md)
 implementation("io.github.bodenberg:appdimens-games-native:3.3.0")   // C/C++/JNI + GL/VK/DX
+implementation("io.github.bodenberg:appdimens-games-graphics:3.3.0") // upscaling, frame generation, governor (OpenGL ES)
 implementation(platform("io.github.bodenberg:appdimens-games-bom:3.3.0"))
 ```
 
@@ -324,6 +339,20 @@ On-device comparison vs games-2.0.1 & dynamic-3.1.9: [`android/benchlab/`](andro
 - **Engines:** Unity UPM package, Unreal Engine 5 plugin (UMG DPI rule), Godot 4 addon, .NET package (MonoGame/FNA/Stride).
 - **Graphics APIs:** native viewports/scissors/projections for OpenGL(ES)/WebGL, Vulkan, D3D11/12, Metal, WebGPU — reverse-Z, infinite far.
 - **Upscalers:** FSR 1/2/3, DLSS, XeSS, MetalFX, TSR, PSSR, SGSR presets → render size, mip bias, Halton jitter; dynamic resolution.
+- **Upscaling, downscaling and frame generation that run everywhere, phones included:** shaders for FSR 1, SGSR 1, SGSR 2, area
+  downscaling and frame interpolation; adapters for the SDKs of FSR 2 to 4, DLSS, XeSS, MetalFX, Arm ASR, NSS, NFRU and Adreno
+  Neural Fusion; choice per GPU, frame pacing and a governor for GPU time and heat. New Android artifact
+  `appdimens-games-graphics`. See [UPSCALING.md](DOCUMENTATION/UPSCALING.md).
+- **NuGet packages** `AppDimens.Games` and `AppDimens.Games.Custom` for any .NET engine.
+- **Example apps** for Android, C++, .NET, Godot, Unity and Unreal.
+- **⚠️ Fix, jitter:** the guide said to add the jitter to `proj[8]` and `proj[9]`, which is the wrong direction for right-handed
+  matrices. Use `adg_apply_jitter()`.
+- **Fix, `INTEGER` viewport:** with a window smaller than the design, pointer positions were wrong; the visible part of the world
+  is now reported.
+- **Fix, Godot:** a game with a strategy written in code no longer crashes as it closes; `safe_rect` no longer cuts windows on
+  desktops; FSR is only offered in Forward+. New `design_to_screen()`.
+- **Fix, Unreal:** custom strategies follow the window after a resize, and millimetres use the DPI of the screen.
+- **Fix, Unity:** the copy-in custom strategies also compile in the Editor, and are a package now.
 - **Cameras:** Hor+/Vert-/hybrid FOV, ultrawide caps, 2D orthographic size, FOV-consistent sensitivity.
 - **HUD:** safe areas, TV overscan, ultrawide HUD band, minimum text/touch sizes; **LOD** helpers for open worlds.
 - **⚠️ Behavior change on Android (strategy modules):** `asdp(ctx)`, `psdp(ctx)`, `fsdp(ctx)`, `ftsdp(ctx)`… and their `a`/`i`/`ia`/height/width

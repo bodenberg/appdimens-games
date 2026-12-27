@@ -16,6 +16,70 @@ static class Program
     }
     static void True(bool c, string what) { checks++; if (!c) { fails++; Console.WriteLine("FAIL " + what); } }
 
+    /// <summary>Everything graphics.h computes, compared with the C library's own output.</summary>
+    static void GraphicsGolden()
+    {
+        var g = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "graphics-golden.json"))).RootElement;
+        void Same(double got, double want, string what) => Near(got, want, 1e-5 * Math.Max(1, Math.Abs(want)), what);
+        double[][] Rows(string name) => JsonSerializer.Deserialize<double[][]>(g.GetProperty(name).GetRawText());
+        foreach (var v in g.GetProperty("vendors").EnumerateArray()) Same((int)GraphicsPicker.VendorFromName(v[0].GetString()), v[1].GetInt32(), "vendor " + v[0]);
+        True(GraphicsPicker.VendorFromId(0x5143) == GpuVendor.Qualcomm, "vendor id");
+        foreach (var r in Rows("ratio"))
+        {
+            var u = (Upscaler)(int)r[0]; var q = (UpscaleQuality)(int)r[1];
+            Same(Upscaling.Ratio(u, q), r[2], $"ratio {u} {q}");
+            Same(Upscaling.MipBias(u, Upscaling.ForPreset(u, q, 1920, 1080).Width, 1920), r[3], $"bias {u} {q}");
+        }
+        foreach (var r in Rows("pick"))
+        {
+            var d = new GraphicsDevice { Vendor = (GpuVendor)(int)r[0], Api = (GraphicsApi)(int)r[1], Upscalers = (uint)r[2], FrameGenerators = (uint)r[3], MotionVectors = r[4] != 0, LowPower = r[5] != 0 };
+            True((int)GraphicsPicker.PickUpscaler(d) == (int)r[6] && (int)GraphicsPicker.PickFrameGenerator(d) == (int)r[7], "pick " + string.Join(",", r));
+        }
+        foreach (var r in Rows("plan"))
+        {
+            var p = FramePlan.Create((float)r[0], (float)r[1], (int)r[2], (float)r[3], r[4] != 0);
+            string what = "plan " + string.Join(",", r);
+            True(p.Multiplier == (int)r[5], what); Same(p.RenderFps, r[6], what); Same(p.DisplayFps, r[7], what); Same(p.PresentIntervalMs, r[8], what); Same(p.AddedLatencyMs, r[9], what);
+        }
+        foreach (var r in Rows("jitter"))
+        {
+            var j = Upscaling.JitterFor((uint)r[0], (int)r[1], (int)r[2], (int)r[3]);
+            Same(j.Px, r[6], "px"); Same(j.Py, r[7], "py"); Same(j.ClipX, r[8], "clip x"); Same(j.ClipY, r[9], "clip y");
+            float z = r[5] != 0 ? -1 : 1;
+            var m = new float[] { 1, 0, 0, 0, 0, 1.75f, 0, 0, 0, 0, z, z, 0, 0, -0.25f, 0 };
+            Upscaling.ApplyJitter((GraphicsApi)(int)r[4], m, j);
+            for (int k = 0; k < 16; k++) Near(m[k], r[10 + k], 1e-7, "jittered projection " + k);
+        }
+        foreach (var r in Rows("supersample"))
+        {
+            var s = Upscaling.Supersample((int)r[0], (int)r[1], (float)r[2], (int)r[3]);
+            True(s.Width == (int)r[4] && s.Height == (int)r[5], "supersample " + r[2]);
+        }
+        var gov = new FrameGovernor(120, 60, 30, 0.5f, 1f);
+        float scale = 1;
+        foreach (var r in Rows("governor"))
+        {
+            if (r[2] >= 0) gov.UpdateThermal((float)r[2]);
+            for (int k = 0; k < (int)r[0]; k++) scale = gov.Update((float)r[1] * scale * scale);
+            Same(scale, r[3], "governor scale"); Same(gov.Fps, r[4], "governor fps");
+        }
+        foreach (var r in Rows("params"))
+        {
+            var api = (GraphicsApi)(int)r[0]; int i = (int)r[4];
+            var cur = new float[] { 1, 0, 0, 0, 0, 1.75f, 0, 0, 0, 0, -1.002f, -1, 0, 0, -0.2f, 0 };
+            var prev = (float[])cur.Clone(); prev[12] = 0.05f; prev[8] = 0.01f;
+            var f = new FrameInfo { RenderWidth = 854, RenderHeight = 480, DisplayWidth = (int)r[5], DisplayHeight = (int)r[6], MotionToUvX = 0.5f, MotionToUvY = -0.5f, VerticalFovRad = 1.0471976f, ReverseZ = i >= 8, Reset = i == 3 };
+            f.Jitter = Upscaling.JitterFor((uint)i, 854, 480, f.DisplayWidth);
+            var t = ShaderParameters.Temporal(f, api, r[1] != 0 ? ShaderParameters.Reprojection(api, cur, prev, i >= 8) : null, r[2] != 0);
+            for (int k = 0; k < 32; k++) Same(t[k], r[7 + k], $"temporal {i} {k}");
+            var n = ShaderParameters.Interpolate(f, api, (float)r[3]);
+            for (int k = 0; k < 8; k++) Same(n[k], r[39 + k], $"interpolate {i} {k}");
+        }
+        True(ShaderParameters.Inverse(new float[16]) == null, "singular");
+        True(FramePlan.ShouldSkip(true, false, 16, 16) && !FramePlan.ShouldSkip(false, false, 20, 16), "skip");
+        True(FramePlan.Create(60, 120, 2).PresentTimeNs(0, 2) / 1000 == 16666, "present time");
+    }
+
     static int Main()
     {
         var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "golden.json")));
@@ -39,6 +103,7 @@ static class Program
             }
             Near(m.ComputeFactor(Strategy.Scaled, Qualifier.SmallWidth, Inverter.Default, false, true, 0.01), c.GetProperty("customK001").GetProperty("scaled").GetDouble(), 2e-6, "k scaled");
         }
+        GraphicsGolden();
         // tokens
         Token t;
         True(Token.TryParse("sdpPxiaPh", out t) && t.Px && t.Slot == 15 && t.Strategy == Strategy.Scaled, "token sdpPxiaPh");
@@ -52,6 +117,9 @@ static class Program
         Near(gm.Asdp(64), 64 * (1.6 + 0.4 * Math.Log(1.4)), 1e-3, "4K reference asdp");
         var v = Viewport.Compute(ViewportMode.Integer, 1366, 768, 320, 180);
         True(v.ScaleX == 4 && v.X == 43 && v.Y == 24, "integer viewport");
+        var cropped = Viewport.Compute(ViewportMode.Integer, 1080, 1920, 1920, 1080);
+        float ix, iy; cropped.DesignToScreen(960, 540, out ix, out iy);
+        True(ix == 540 && iy == 960, "integer viewport smaller than the design keeps the centre");
         v = Viewport.Compute(ViewportMode.Fill, 2560, 1080, 1920, 1080);
         float dx, dy, sx, sy; v.ScreenToDesign(10, 20, out dx, out dy); v.DesignToScreen(dx, dy, out sx, out sy);
         Near(sx, 10, 1e-3, "fill roundtrip"); Near(sy, 20, 1e-3, "fill roundtrip y");

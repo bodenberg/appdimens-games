@@ -1,7 +1,7 @@
 # ⚙️ AppDimens Games — Native Game Engines
 ### C · C++20/NDK · OpenGL ES · Vulkan · DirectX 11/12 · JNI
 
-> Artifact: `io.github.bodenberg:appdimens-games-native:3.2.0`
+> Artifact: `io.github.bodenberg:appdimens-games-native:3.3.0`
 > Headers **cross-platform** (Android NDK, Windows, Linux, macOS). Header-only hot paths; the only compiled TU is the optional JNI bridge.
 
 ---
@@ -10,11 +10,11 @@
 
 | File | Provides | Use when |
 |---|---|---|
-| [`include/appdimens/games/core.h`](../library-native/src/main/cpp/include/appdimens/games/core.h) | `Constants`, `Axis`, `Metrics` (+precomputed factors), `updateMetrics()`, `metrics()`, `invariantMetrics()` | any C++ engine |
-| [`include/appdimens/games/math.h`](../library-native/src/main/cpp/include/appdimens/games/math.h) | 13 inline kernels + `Vec2/Vec3`, `toPx`, `scaleVecFit` | sizing anything |
-| [`include/appdimens/games/render.h`](../library-native/src/main/cpp/include/appdimens/games/render.h) | `Mode`, `viewportRect`, `glRect`, `vkViewport`, `dxViewport`, `ortho` | GL/VK/DX viewports & matrices |
-| [`c/appdimens_games_c.h`](../library-native/src/main/cpp/c/appdimens_games_c.h) | pure C99 mirror (`adg_*`) | C engines (raylib, SDL, custom) |
-| [`jni/appdimens_games_jni.cpp`](../library-native/src/main/cpp/jni/appdimens_games_jni.cpp) | `libappdimens_games.so` + `com.appdimens.games.jni.NativeBridge` | Kotlin/Java ↔ native |
+| [`include/appdimens/games/core.h`](../android/library-native/src/main/cpp/include/appdimens/games/core.h) | `Constants`, `Axis`, `Metrics` (+precomputed factors), `updateMetrics()`, `metrics()`, `invariantMetrics()` | any C++ engine |
+| [`include/appdimens/games/math.h`](../android/library-native/src/main/cpp/include/appdimens/games/math.h) | 13 inline kernels + `Vec2/Vec3`, `toPx`, `scaleVecFit` | sizing anything |
+| [`include/appdimens/games/render.h`](../android/library-native/src/main/cpp/include/appdimens/games/render.h) | `Mode`, `viewportRect`, `glRect`, `vkViewport`, `dxViewport`, `ortho` | GL/VK/DX viewports & matrices |
+| [`c/appdimens_games_c.h`](../android/library-native/src/main/cpp/c/appdimens_games_c.h) | pure C99 mirror (`adg_*`) | C engines (raylib, SDL, custom) |
+| [`jni/appdimens_games_jni.cpp`](../android/library-native/src/main/cpp/jni/appdimens_games_jni.cpp) | `libappdimens_games.so` + `com.appdimens.games.jni.NativeBridge` | Kotlin/Java ↔ native |
 
 ---
 
@@ -135,10 +135,10 @@ protected:
 
 ```cmake
 # Header-only core: nothing to build.
-target_include_directories(your_game PRIVATE path/to/library-native/src/main/cpp/include)
+target_include_directories(your_game PRIVATE path/to/android/library-native/src/main/cpp/include)
 
 # Optional JNI bridge (only if you use com.appdimens.games.jni.NativeBridge):
-add_subdirectory(path/to/library-native/src/main/cpp)   # defines target appdimens_games
+add_subdirectory(path/to/android/library-native/src/main/cpp)   # defines target appdimens_games
 # …or replicate: add_library(appdimens_games SHARED jni/appdimens_games_jni.cpp)
 #               target_include_directories(appdimens_games PRIVATE include .)
 ```
@@ -436,4 +436,4 @@ Symbol names follow the standard JNI layout (`Java_com_appdimens_games_jni_Nativ
 - [ ] `swDp`: pass the real smallest-width dp when available; otherwise `0` infers `min(w,h)` (rotation-invariant).
 - [ ] Letterbox first (`render::viewportRect/glRect/vkViewport/dxViewport`), then size sprites with kernels — order avoids double-scaling mistakes.
 
-[Back to index](README.md) · [Mathematics](MATHEMATICS-AND-CALCULUS.md) · [Sample app](../sample/)
+[Back to index](README.md) · [Mathematics](MATHEMATICS-AND-CALCULUS.md) · [Sample app](../android/sample/)

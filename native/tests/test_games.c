@@ -50,6 +50,11 @@ static void test_viewports(void) {
     NEAR(v.scale_x, 4, 0, "integer scale"); NEAR(v.x, 43, 0, "integer x"); NEAR(v.y, 24, 0, "integer y");
     v = adg_viewport_compute(ADG_VIEW_INTEGER, 1920, 1080, 320, 180);
     NEAR(v.scale_x, 6, 0, "integer 6x");
+    v = adg_viewport_compute(ADG_VIEW_INTEGER, 1080, 1920, 1920, 1080); /* larger than the surface: 1x, cut at the sides */
+    adg_design_to_screen(&v, 960, 540, &sx, &sy);
+    NEAR(sx, 540, 1e-3, "integer crop centre x"); NEAR(sy, 960, 1e-3, "integer crop centre y");
+    adg_screen_to_design(&v, 0, 420, &dx, &dy);
+    NEAR(dx, 420, 1e-3, "integer crop maps the pointer"); NEAR(dy, 0, 1e-3, "integer crop maps the pointer, y");
     v = adg_viewport_compute(ADG_VIEW_EXPAND, 2560, 1080, 1920, 1080);
     NEAR(v.world_w, 2560, 1e-3, "expand world"); NEAR(v.world_x, -320, 1e-3, "expand origin");
     adg_screen_to_design(&v, 320, 0, &dx, &dy);

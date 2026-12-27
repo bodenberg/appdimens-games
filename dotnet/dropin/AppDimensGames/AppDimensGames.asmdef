@@ -2,7 +2,7 @@
     "name": "AppDimensGames",
     "rootNamespace": "AppDimensGames",
     "references": [],
-    "includePlatforms": ["Android", "iOS", "Standalone"],
+    "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,
     "overrideReferences": false,

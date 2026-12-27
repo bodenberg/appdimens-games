@@ -1,12 +1,12 @@
 # Interpolated — `isdp…`
 
-> **Artifact:** `io.github.bodenberg:appdimens-games-interpolated:3.2.0`
+> **Artifact:** `io.github.bodenberg:appdimens-games-interpolated:3.3.0`
 
 ## What it is
 Moderated linear growth for secondary/decorative objects.
 
 ## Calculation used
-``f(b)=b+(b·d/300−b)·0.5``
+`f(b)=b+(b·d/300−b)·0.5`
 
 Constants: `W₀=300 · H₀=533 · diag₀=611.6305 · perim₀=833 · K=0.08/30`.
 

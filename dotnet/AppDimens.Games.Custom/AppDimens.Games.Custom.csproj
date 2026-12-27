@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../Package.props" />
+  <PropertyGroup>
+    <TargetFrameworks>netstandard2.1;net8.0</TargetFrameworks>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <RootNamespace>AppDimensGames</RootNamespace>
+    <PackageId>AppDimens.Games.Custom</PackageId>
+    <Description>Custom scaling strategies for AppDimens Games: write your own by code, formula text or JSON, for HUDs, menus and text in any .NET engine.</Description>
+    <NoWarn>CS1591</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../dropin/AppDimensGames/*.cs" LinkBase="AppDimensGames" />
+  </ItemGroup>
+</Project>

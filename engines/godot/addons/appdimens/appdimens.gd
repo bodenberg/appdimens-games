@@ -25,6 +25,10 @@ func _ready() -> void:
 	get_tree().root.size_changed.connect(refresh)
 	refresh()
 
+## Godot frees static variables after GDScript itself, and a strategy that holds a lambda then crashes the game as it closes.
+func _exit_tree() -> void:
+	AppDimensStrategy.reset()
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_DPI_CHANGE or what == NOTIFICATION_APPLICATION_RESUMED:
 		refresh()

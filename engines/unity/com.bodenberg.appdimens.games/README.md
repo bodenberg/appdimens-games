@@ -10,6 +10,7 @@ Install: *Package Manager ▸ + ▸ Add package from git URL* →
 | `AppDimensSafeArea` | RectTransform → safe area + TV overscan + ultrawide HUD band |
 | `AppDimensCamera` | Hor+ / Vert- / hybrid FOV or orthographic size per aspect |
 | `AppDimensDynamicResolution` | GPU-time → `ScalableBufferManager.ResizeBuffers` |
+| `AppDimensFrameGovernor` | the same plus the temperature of the phone and an even frame rate |
 | `AppDimensUpscaling` | DLSS/FSR/XeSS preset → URP `renderScale`, mip bias |
 
 Code: `64f.ASdp()` / `AppDimensScreen.ASdp(64)` (px at 1080p → px now), `Live.Current.Resolve("ftsdp", 24)`.

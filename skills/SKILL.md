@@ -27,7 +27,10 @@ Never multiply by a factor by hand.
 3. **Strategies by element:** HUD/menus `asdp`, crosshair/minimap/anything that must never overflow `ftsdp`,
    backgrounds `flsdp`, text `assp` + accessibility text scale, pixel art `ADG_VIEW_INTEGER`.
 4. **Upscaling:** build the snapshot from the *display* size; render 3D at `adg_upscale_render_size`; apply
-   `adg_upscale_mip_bias` and `adg_upscale_jitter`; HUD is drawn at display resolution.
+   `adg_upscale_mip_bias` and `adg_upscale_jitter` + `adg_apply_jitter` (never add the jitter to `proj[8]` by hand); HUD is drawn
+   at display resolution, after interpolation. No SDK: `gl_frame.h`, Android `GlFrame`, Vulkan shaders in `native/shaders/vulkan`.
+   Vendor SDK: `adapters.h`. Pick with `adg_pick_upscaler`; plan generated frames with `adg_plan_framegen` (off below 40 fps);
+   keep the budget with `adg_governor`. Guide: `DOCUMENTATION/UPSCALING.md`.
 5. **Cameras:** `ADG_FOV_HYBRID` by default; FPS: Hor+ with a `max_hfov` cap; convert sensitivity with `adg_sensitivity_scale`.
 6. **Graphics API:** use `adg_native_viewport`/`adg_gl_viewport`/`adg_metal_viewport` and `adg_ortho/adg_perspective(api…)`
    — never hand-roll Y flips or depth ranges.

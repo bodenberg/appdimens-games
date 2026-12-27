@@ -1,12 +1,12 @@
 # Diagonal — `dgsdp…`
 
-> **Artifact:** `io.github.bodenberg:appdimens-games-diagonal:3.2.0`
+> **Artifact:** `io.github.bodenberg:appdimens-games-diagonal:3.3.0`
 
 ## What it is
 True physical screen size scaling — touch targets, gesture zones.
 
 ## Calculation used
-``f(b)=b·√(min²+max²)/611.6305` (family literal)`
+`f(b)=b·√(min²+max²)/611.6305` (family literal)`
 
 Constants: `W₀=300 · H₀=533 · diag₀=611.6305 · perim₀=833 · K=0.08/30`.
 

@@ -1,6 +1,8 @@
 #include "AppDimensLibrary.h"
 #include "AppDimensSubsystem.h"
 #include "HAL/IConsoleManager.h"
+#include "RHI.h"
+#include "appdimens/graphics.h"
 
 static const ad_metrics* Live()
 {
@@ -65,6 +67,53 @@ void UAppDimensLibrary::ApplyUpscalerPreset(EAppDimensUpscaler U, EAppDimensQual
 float UAppDimensLibrary::MipBias(EAppDimensUpscaler U, int32 RenderWidth, int32 DisplayWidth)
 {
 	return adg_upscale_mip_bias((adg_upscaler)U, (uint32_t)FMath::Max(RenderWidth, 0), (uint32_t)FMath::Max(DisplayWidth, 0));
+}
+
+static adg_device Device()
+{
+	adg_device D;
+	D.vendor = adg_gpu_vendor_from_id(GRHIVendorId);
+	if (D.vendor == ADG_GPU_UNKNOWN) D.vendor = adg_gpu_vendor_from_name(TCHAR_TO_ANSI(*GRHIAdapterName));
+	const FString Rhi(GDynamicRHI ? GDynamicRHI->GetName() : TEXT("")); // "D3D12", "Vulkan", "Metal"…
+	const auto Is = [&Rhi](const char* Name) { return adg__contains(TCHAR_TO_ANSI(*Rhi), Name) != 0; };
+	D.api = Is("d3d11") ? ADG_GFX_D3D11 : Is("d3d12") ? ADG_GFX_D3D12 : Is("metal") ? ADG_GFX_METAL
+		: !Is("opengl") ? ADG_GFX_VULKAN : PLATFORM_ANDROID ? ADG_GFX_OPENGL_ES : ADG_GFX_OPENGL;
+	D.upscalers = D.framegens = 0;
+	D.motion_vectors = 1; // Unreal renders velocity and depth on every path that has temporal upscaling
+	D.low_power = PLATFORM_ANDROID || PLATFORM_IOS;
+	return D;
+}
+
+EAppDimensUpscaler UAppDimensLibrary::PickUpscaler(const TArray<EAppDimensUpscaler>& Available)
+{
+	adg_device D = Device();
+	for (const EAppDimensUpscaler U : Available) D.upscalers |= ADG_BIT(U);
+	return (EAppDimensUpscaler)adg_pick_upscaler(&D);
+}
+
+EAppDimensFrameGenerator UAppDimensLibrary::PickFrameGenerator(const TArray<EAppDimensFrameGenerator>& Available)
+{
+	adg_device D = Device();
+	for (const EAppDimensFrameGenerator G : Available) D.framegens |= ADG_BIT(G);
+	return (EAppDimensFrameGenerator)adg_pick_framegen(&D);
+}
+
+FAppDimensFramePlan UAppDimensLibrary::PlanFrameGeneration(float SustainedFps, float RefreshHz, int32 MaxMultiplier, float MinRenderFps, bool bVariableRefresh)
+{
+	const adg_framegen_plan P = adg_plan_framegen(SustainedFps, RefreshHz, MaxMultiplier, MinRenderFps, bVariableRefresh ? 1 : 0);
+	FAppDimensFramePlan Out;
+	Out.Multiplier = P.multiplier; Out.RenderFps = P.render_fps; Out.DisplayFps = P.display_fps; Out.AddedLatencyMs = P.added_latency_ms;
+	return Out;
+}
+
+float UAppDimensLibrary::PacedFps(float RefreshHz, float AchievableFps, float MinFps) { return adg_paced_fps(RefreshHz, AchievableFps, MinFps); }
+
+void UAppDimensLibrary::ApplyFramePlan(const FAppDimensFramePlan& Plan)
+{
+	if (IConsoleVariable* Max = IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS")))
+	{
+		Max->Set(Plan.RenderFps, ECVF_SetByGameSetting);
+	}
 }
 
 float UAppDimensLibrary::LodDistance(float Size, float TargetPx, float HFovDeg, FIntPoint Viewport)

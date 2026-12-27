@@ -56,17 +56,51 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-latest, macos-latest]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-latest] # macOS: in the job below, GitHub has few of those machines
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Vulkan headers (layout check)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libvulkan-dev
+        run: sudo apt-get update && sudo apt-get install -y libvulkan-dev libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev xvfb libgl1-mesa-dri
       - run: cmake -S native -B build -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build --config Release
       - run: ctest --test-dir build -C Release --output-on-failure
+      - name: the C++ example app builds
+        run: |
+          cmake -S native/examples/showcase -B build-showcase -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-showcase --config Release --parallel 4
+      - name: the C++ example app draws every page
+        if: runner.os == 'Linux'
+        run: xvfb-run -a build-showcase/showcase --check showcase-cpp
+      - if: matrix.os == 'ubuntu-24.04'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: showcase-cpp, path: showcase-cpp }
+
+  graphics:
+    name: Shaders and vendor adapters
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sudo apt-get update && sudo apt-get install -y glslang-tools spirv-tools libvulkan-dev libegl-dev libgles-dev libegl-mesa0 libgl1-mesa-dri pkg-config
+      - name: generated shader files are current
+        run: python3 tools/gen_shaders.py --check
+      - name: every shader compiles for Vulkan, OpenGL ES 3.0 and desktop OpenGL
+        run: native/shaders/check.sh
+      - name: image quality and decisions, with address and undefined behaviour checks
+        run: |
+          cmake -S native -B build -DAPPDIMENS_GAMES_REQUIRE_GL_TESTS=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --target adg_test_gl_frame adg_test_graphics
+          ctest --test-dir build -R "gl_frame|graphics" --output-on-failure
+          cc -std=c99 -g -O1 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -fno-sanitize-recover=all -Inative/include native/tests/test_graphics.c -o graphics -lm && ./graphics
+      - name: the results the other languages are checked against are current
+        run: |
+          cc -std=c99 -Inative/include native/tools/graphics_golden.c -o golden -lm
+          ./golden | diff - native/tests/graphics-golden.json
+      - name: adapters match the headers of FSR, XeSS, DLSS, Streamline, Arm and Qualcomm
+        run: native/tests/adapters/check_adapters.sh "$RUNNER_TEMP/sdk"
 
   windows-on-linux:
     name: Windows build under Wine (Proton path)
@@ -81,15 +115,28 @@ jobs:
       - run: |
           cd build-win
           export WINEDEBUG=-all
-          for t in adg_test_core adg_test_custom adg_test_games adg_test_layout adg_test_api; do wine ./$t.exe; done
+          for t in adg_test_core adg_test_custom adg_test_games adg_test_graphics adg_test_layout adg_test_api; do wine ./$t.exe; done
           STEAM_COMPAT_DATA_PATH=/tmp SteamDeck=1 wine ./adg_test_api.exe | grep "platform mask"
 
   ios-android:
-    name: Cross builds (iOS, Android NDK, WebAssembly)
+    name: macOS and cross builds (iOS, Android NDK, WebAssembly)
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: the SDK passes its tests on macOS
+        run: |
+          cmake -S native -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 3
+          ctest --test-dir build --output-on-failure
+      - name: the C++ example app builds
+        run: |
+          cmake -S native/examples/showcase -B build-showcase -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-showcase --parallel 3
+      - name: MetalFX adapters
+        run: |
+          clang++ -std=c++17 -fobjc-arc -Wall -Wextra -Werror -Inative/include native/tests/adapters/check_metalfx.mm -framework Foundation -framework Metal -framework MetalFX -o metalfx
+          ./metalfx
       - run: cmake -S native -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DAPPDIMENS_GAMES_TESTS=OFF && cmake --build build-ios --config Release
       - run: cmake -S native -B build-android -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DAPPDIMENS_GAMES_TESTS=OFF && cmake --build build-android
       - uses: mymindstorm/setup-emsdk@4528d102f7230f0e7b276855c01ea1159be0e984 # v16
@@ -106,7 +153,18 @@ jobs:
       - run: python3 tools/sync_bindings.py --check
       - run: python3 tools/gen_tokens.py --check
       - run: dotnet run --project dotnet/AppDimens.Games.Tests -c Release
+      - run: python3 tools/gen_shaders.py --check
+      - name: the NuGet package has everything, and a new project can use it
+        run: dotnet/pack.sh out/nuget
+      - name: the .NET example app draws every page
+        run: |
+          sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri libglx-mesa0
+          dotnet build dotnet/AppDimens.Games.Showcase -c Release -o out/showcase
+          xvfb-run -a dotnet out/showcase/AppDimens.Games.Showcase.dll --check showcase-dotnet
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: showcase-dotnet, path: showcase-dotnet }
       - run: dotnet build engines/unity/tests/UnityCompileCheck.csproj -c Release
+      - run: dotnet build engines/unity/tests/UnityCompileCheck.csproj -c Release -p:Player=android -o out/unity-android
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: bodenberg/appdimens
@@ -130,6 +188,10 @@ jobs:
           P=engines/unreal/AppDimens/Source/AppDimens
           for f in $P/Private/*.cpp; do clang++ -std=c++20 -Wall -Wextra -Werror -Wno-unused-parameter -fsyntax-only -Iengines/unreal/tests/stubs -I$P/Public -I$P/ThirdParty $f; done
           clang++ -std=c++20 -Iengines/unreal/tests/stubs -I$P/Public -I$P/ThirdParty engines/unreal/tests/plugin_logic_test.cpp $P/Private/AppDimensSubsystem.cpp $P/Private/AppDimensLibrary.cpp $P/Private/AppDimensDPIScalingRule.cpp -o ue_check && ./ue_check
+      - name: the example app compiles and draws every page on the stubs
+        run: |
+          P=engines/unreal/AppDimens/Source/AppDimens
+          clang++ -std=c++20 -Wall -Wextra -Werror -Wshadow -Wno-unused-parameter -isystem engines/unreal/tests/stubs -I$P/Public -isystem $P/ThirdParty engines/unreal/tests/demo_test.cpp engines/unreal/Demo/Source/AppDimensDemo/*.cpp $P/Private/AppDimensSubsystem.cpp $P/Private/AppDimensLibrary.cpp -o ue_demo && ./ue_demo
 
   godot:
     name: Godot 4 addon (headless)
@@ -142,6 +204,14 @@ jobs:
           unzip -q godot.zip
           ./Godot_v4.3-stable_linux.x86_64 --headless --path engines/godot --import || true
           ./Godot_v4.3-stable_linux.x86_64 --headless --path engines/godot -s tests/test_runner.gd
+      - name: the example app draws every page, with both renderers
+        run: |
+          sudo apt-get update && sudo apt-get install -y xvfb mesa-vulkan-drivers libgl1-mesa-dri libxcursor1 libxinerama1 libxrandr2 libxi6 libxkbcommon0
+          for method in forward_plus gl_compatibility; do
+            xvfb-run -a -s "-screen 0 3840x2160x24" timeout 600 ./Godot_v4.3-stable_linux.x86_64 --audio-driver Dummy --rendering-method $method --path engines/godot -- --check "$PWD/showcase-godot/$method"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: showcase-godot, path: showcase-godot }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: bodenberg/appdimens

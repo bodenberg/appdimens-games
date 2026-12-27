@@ -1,12 +1,12 @@
 # Scaled — `sdp/hdp/wdp`
 
-> **Artifact:** `io.github.bodenberg:appdimens-games (core):3.2.0`
+> **Artifact:** `io.github.bodenberg:appdimens-games:3.3.0` (core)
 
 ## What it is
 The family baseline. Linear growth anchored on the smallest width; rotation-invariant.
 
 ## Calculation used
-``f(d)=b·(d/300)`; AR-aware: `f=b·[1+(d−300)(0.10/30+K·ln((max/min)/1.78))]``
+`f(d)=b·(d/300)`; AR-aware: `f=b·[1+(d−300)(0.10/30+K·ln((max/min)/1.78))]`
 
 Constants: `W₀=300 · H₀=533 · diag₀=611.6305 · perim₀=833 · K=0.08/30`.
 

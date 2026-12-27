@@ -1,12 +1,12 @@
 # Density — `dsdp…`
 
-> **Artifact:** `io.github.bodenberg:appdimens-games-density:3.2.0`
+> **Artifact:** `io.github.bodenberg:appdimens-games-density:3.3.0`
 
 ## What it is
 Classic density scaling; useful for pixel-aligned effects.
 
 ## Calculation used
-``f(b)=b·(dpi/160)``
+`f(b)=b·(dpi/160)`
 
 Constants: `W₀=300 · H₀=533 · diag₀=611.6305 · perim₀=833 · K=0.08/30`.
 

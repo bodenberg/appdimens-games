@@ -1,12 +1,12 @@
 # Fill (cover) — `flsdp…`
 
-> **Artifact:** `io.github.bodenberg:appdimens-games-fill:3.2.0`
+> **Artifact:** `io.github.bodenberg:appdimens-games-fill:3.3.0`
 
 ## What it is
 Backgrounds and parallax layers that must cover any aspect ratio (cropping allowed).
 
 ## Calculation used
-``f(b)=b·max(min/300, max/533)``
+`f(b)=b·max(min/300, max/533)`
 
 Constants: `W₀=300 · H₀=533 · diag₀=611.6305 · perim₀=833 · K=0.08/30`.
 

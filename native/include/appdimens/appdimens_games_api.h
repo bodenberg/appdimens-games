@@ -12,7 +12,7 @@
 #ifndef APPDIMENS_GAMES_API_H
 #define APPDIMENS_GAMES_API_H
 
-#include "games.h"
+#include "graphics.h"
 
 #if defined(_WIN32) || defined(__CYGWIN__)
 #  if defined(ADG_BUILD_SHARED)
@@ -70,6 +70,15 @@ ADG_API void adg_render_size_get(int32_t upscaler, int32_t quality, uint32_t dis
                                  adg_render_size *out);
 ADG_API float adg_mip_bias(int32_t upscaler, uint32_t render_w, uint32_t display_w);
 ADG_API void adg_jitter_get(uint32_t frame, uint32_t render_w, uint32_t render_h, uint32_t display_w, adg_jitter *out);
+/** adg_apply_jitter: moves the image of a projection matrix by a jitter from adg_jitter_get. */
+ADG_API void adg_jitter_projection(int32_t api, float *proj16, int32_t row_major, const adg_jitter *jitter);
+/** adg_pick_upscaler / adg_pick_framegen. `upscalers` and `framegens` are masks of 1 << id. */
+ADG_API int32_t adg_choose_upscaler(int32_t gpu_vendor, int32_t api, uint32_t upscalers, int32_t motion_vectors, int32_t low_power);
+ADG_API int32_t adg_choose_framegen(int32_t gpu_vendor, int32_t api, uint32_t framegens, int32_t motion_vectors);
+ADG_API int32_t adg_gpu_vendor_get(uint32_t vendor_id, const char *gpu_name);
+ADG_API void adg_framegen_plan_get(float render_fps, float refresh_hz, int32_t max_multiplier, float min_render_fps, int32_t vrr,
+                                   adg_framegen_plan *out);
+ADG_API float adg_paced_fps_get(float refresh_hz, float achievable_fps, float min_fps);
 ADG_API void adg_ortho_get(int32_t api, float l, float t, float r, float b, float n, float f, int32_t row_major,
                            float *out16);
 ADG_API void adg_perspective_get(int32_t api, float vfov_rad, float aspect, float n, float f, int32_t reverse_z,

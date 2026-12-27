@@ -42,3 +42,4 @@ adg_perspective(ADG_GFX_D3D12, vfov, aspect, 0.1f, 0.0f /*infinite*/, /*reverse_
 
 `adg_screen_to_design()` / `adg_design_to_screen()` convert mouse, touch and gamepad cursors; `adg_viewport_contains()`
 rejects clicks on bars.
+With `INTEGER` and a window smaller than the design, the scale stays 1 and `world_x/world_w` say which part is visible.

@@ -13,11 +13,13 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "3.3.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
         release {
             isMinifyEnabled = true
+            signingConfig = signingConfigs.getByName("debug") // an example, never published
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
     }
@@ -30,16 +32,29 @@ android {
 dependencies {
     implementation(project(":library"))
     implementation(project(":library-auto"))
-    implementation(project(":library-fluid"))
-    implementation(project(":library-fit"))
+    implementation(project(":library-density"))
+    implementation(project(":library-diagonal"))
     implementation(project(":library-fill"))
+    implementation(project(":library-fit"))
+    implementation(project(":library-fluid"))
+    implementation(project(":library-interpolated"))
+    implementation(project(":library-logarithmic"))
+    implementation(project(":library-percent"))
+    implementation(project(":library-perimeter"))
+    implementation(project(":library-power"))
+    implementation(project(":library-resize"))
+    implementation(project(":library-units"))
     implementation(project(":library-custom"))
+    implementation(project(":library-graphics"))
     implementation(project(":library-native"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)
+    androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.core)
 }
 
 kotlin {

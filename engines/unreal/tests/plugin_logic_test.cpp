@@ -3,6 +3,7 @@
 #include "AppDimensLibrary.h"
 #include "AppDimensDPIScalingRule.h"
 #include "Engine/Engine.h"
+#include "RHI.h"
 #include <cstdio>
 #include <cmath>
 int main() {
@@ -27,6 +28,16 @@ int main() {
     chk(r.X == 2227 && r.Y == 1253, "render res");
     float h = UAppDimensLibrary::HorizontalFovForAspect(EAppDimensFovPolicy::HorPlus, 90, 16.f / 9, 21.f / 9);
     chk(h > 90 && h < 120, "hor+ wider on 21:9");
+    chk(UAppDimensLibrary::PickUpscaler({EAppDimensUpscaler::TSR, EAppDimensUpscaler::DLSS, EAppDimensUpscaler::FSR3}) == EAppDimensUpscaler::DLSS, "GeForce: DLSS");
+    chk(UAppDimensLibrary::PickFrameGenerator({EAppDimensFrameGenerator::FSR, EAppDimensFrameGenerator::DLSS}) == EAppDimensFrameGenerator::DLSS, "GeForce: DLSS frame generation");
+    GRHIVendorId = 0x1002;
+    chk(UAppDimensLibrary::PickUpscaler({EAppDimensUpscaler::TSR, EAppDimensUpscaler::DLSS, EAppDimensUpscaler::FSR3}) == EAppDimensUpscaler::FSR3, "Radeon: FSR");
+    GRHIVendorId = 0; GRHIAdapterName = FString(TEXT("Adreno (TM) 840")); GStubRHI.Name = TEXT("Vulkan");
+    chk(UAppDimensLibrary::PickFrameGenerator({EAppDimensFrameGenerator::AdrenoNeuralFusion, EAppDimensFrameGenerator::FSR}) == EAppDimensFrameGenerator::AdrenoNeuralFusion, "vendor by name");
+    const FAppDimensFramePlan plan = UAppDimensLibrary::PlanFrameGeneration(62, 120, 2);
+    chk(plan.Multiplier == 2 && std::fabs(plan.DisplayFps - 120) < 1e-3f && std::fabs(plan.RenderFps - 60) < 1e-3f, "frame plan");
+    chk(std::fabs(UAppDimensLibrary::PacedFps(120, 47) - 40) < 1e-3f, "paced");
+    UAppDimensLibrary::ApplyFramePlan(plan);
     std::printf("unreal plugin logic: %s\n", fails ? "FAILED" : "OK");
     return fails;
 }

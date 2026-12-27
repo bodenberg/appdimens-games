@@ -19,25 +19,33 @@ appdimens-games/
 │   │   logarithmic · perimeter · density · resize · units · custom
 │   ├── library-bom/         → appdimens-games-bom
 │   ├── library-native/      → appdimens-games-native (AAR: JNI over ../native)
-│   ├── sample/              demo game (Compose · OpenGL ES · Vulkan surface)
+│   ├── library-graphics/    → appdimens-games-graphics (upscaling, frame generation, governor; OpenGL ES)
+│   ├── sample/              example app: every strategy, custom, resize, units, text, window, upscaling
 │   ├── benchlab/            on-device comparison vs games-2.0.1 and dynamic-3.1.9
 │   └── scripts/             gen_satellites.py (generates the library-{strategy} modules)
 ├── native/                  C / C++ SDK for every platform (Windows, Proton/Wine, Linux, Steam Deck,
 │   │                        macOS, iOS, Android NDK, WebAssembly, consoles)
 │   ├── include/appdimens/   appdimens.h (core) · games.h (viewports, projections, FOV, upscaling, HUD, LOD)
+│   │                        graphics.h (upscaler choice, frame plan, governor) · gl_frame.h (OpenGL passes)
+│   │                        adapters.h (FSR, DLSS, XeSS, MetalFX, Arm, Adreno SDKs)
 │   │                        appdimens_custom.h (custom strategies) · appdimens_games_api.h (C ABI)
 │   ├── src/                 shared library (C ABI, lock-free snapshots, platform detection)
+│   ├── shaders/             GLSL sources, Vulkan versions and third-party licences
+│   ├── examples/showcase/   example program (C++, raylib)
 │   └── tests/               core, games, layout, ABI and custom-strategy tests
 ├── engines/
-│   ├── unity/               UPM package com.bodenberg.appdimens.games (+ tests/ compile check)
-│   ├── unreal/              UE5 plugin AppDimens (+ tests/ with API stubs)
-│   └── godot/               Godot 4 addon (addons/appdimens) + headless test project
+│   ├── unity/               UPM package com.bodenberg.appdimens.games, demo/ project (+ tests/ compile check)
+│   ├── unreal/              UE5 plugin AppDimens, Demo/ project (+ tests/ with API stubs)
+│   └── godot/               Godot 4 addon (addons/appdimens), showcase/ example app, headless tests
 ├── dotnet/
 │   ├── AppDimens.Games/     netstandard2.0 package (MonoGame, FNA, Stride, Godot .NET, Unity)
+│   ├── AppDimens.Games.Custom/ custom strategies as a package, built from dropin/
+│   ├── AppDimens.Games.Showcase/  example program
 │   ├── AppDimens.Games.Tests/
 │   └── dropin/AppDimensGames/  copy-in C# sources (single-file core + custom strategies, Unity asmdef)
 ├── tools/                   oracle.py (formula audit) · sync_bindings.py (copies shared sources into
-│                            engines) · sync-csharp-custom.py
+│                            engines) · gen_shaders.py (one GLSL source → Vulkan, C, C#, Kotlin) ·
+│                            sync-csharp-custom.py
 ├── skills/                  agent skills for this repository
 └── DOCUMENTATION/           guides (index: README.md)
 ```
@@ -73,13 +81,14 @@ appdimens-games/
 | `…-units` | mm/cm/inch | core |
 | `…-custom` | `cdp/csp` — your own strategies (code and text formulas, DSL, JSON, rules, presets); see [custom.md](strategies/custom.md) and [custom/](strategies/custom/README.md) | core |
 | `…-native` | JNI + C/C++ + render interop | core |
+| `…-graphics` | upscaling (FSR 1, SGSR 1, SGSR 2), downscaling, frame generation, GPU timer, temperature, governor | core |
 | `…-bom` | version alignment | — |
 
 Satellites depend **only** on core (no cross-imports — family contract). Compose (`androidx.compose.runtime` + `androidx.compose.ui`) is `compileOnly` in core and satellites: the code API works without Compose on the classpath, and the published POM carries **no** Compose version constraint — the consumer's `compose-bom` (any version) is the single runtime. `material3` is not used by the library.
 
 ## Migration from 2.0.1
 
-| 2.0.1 (deprecated) | 3.x (3.2.0) |
+| 2.0.1 (deprecated) | 3.x (3.3.0) |
 |---|---|
 | `AppDimensGames.getInstance().initialize(ctx)` | `GameScreen.updateFromContext(ctx)` (compat: `GamesCompat.initialize`) |
 | `games.calculateButtonSize(48f)` | `48.sdpa(ctx)` (DEFAULT ≈ sdpa) |
