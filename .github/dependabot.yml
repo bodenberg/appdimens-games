@@ -10,6 +10,10 @@ updates:
       android-toolchain:
         patterns: ["*"]
         update-types: [minor, patch]
+    # benchlab compares the library with these two old versions on purpose.
+    ignore:
+      - dependency-name: io.github.bodenberg:appdimens-games
+      - dependency-name: io.github.bodenberg:appdimens-dynamic
   # init and analyze of codeql-action must be the same version; one pull request keeps them together.
   - package-ecosystem: github-actions
     directory: /
