@@ -1,6 +1,6 @@
 /*
  * AppDimens core — portable single-header C99 (C++ compatible).
- * Version 3.2.0 · Apache-2.0 · https://github.com/bodenberg/appdimens
+ * Version 3.3.0 · Apache-2.0 · https://github.com/bodenberg/appdimens
  *
  * Same constants, strategies, tokens and results as every AppDimens library
  * (Android, iOS, Flutter, React Native, Web, .NET, Python, Qt, GTK, LVGL, Games).
@@ -31,7 +31,7 @@ extern "C" {
 #define AD_VERSION_MAJOR 3
 #define AD_VERSION_MINOR 2
 #define AD_VERSION_PATCH 0
-#define AD_VERSION_STRING "3.2.0"
+#define AD_VERSION_STRING "3.3.0"
 
 #ifdef AD_USE_DOUBLE
 typedef double ad_real;

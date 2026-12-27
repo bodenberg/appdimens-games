@@ -163,8 +163,6 @@ Full tutorial with copy-paste steps for each stack: **[GUIDE-FOR-BEGINNERS.md](D
 
 ## 📦 Installation
 
-> **3.3.0 is not on Maven Central yet** (3.2.0 is the newest there, without the graphics and custom modules). Until the release, run `CI=true ./gradlew publishToMavenLocal` in [`android/`](android) and add `mavenLocal()` to your repositories.
-
 ```kotlin
 implementation("io.github.bodenberg:appdimens-games:3.3.0")          // core
 // Modular satellites (same shape as dynamic/kmp):
