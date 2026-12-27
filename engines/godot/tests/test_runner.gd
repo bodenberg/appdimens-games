@@ -93,6 +93,17 @@ func _custom_strategies() -> void:
 	ok(AppDimensStrategy.formula("base * (sw / 360)").resolve(m)._formula.is_proportional(), "proportional formula: one multiplication")
 	ok(AppDimensStrategy.formula("base *") == null and AppDimensStrategy.last_error != "", "bad formula")
 	ok(AppDimensStrategy.formula("(".repeat(5000)) == null and AppDimensStrategy.formula("-".repeat(5000) + "1") == null, "deep nesting is refused")
+	for pair in [["(", ")"], ["abs(", ")"], ["-", ""], ["1 ? ", " : 0"], ["2 ^ ", ""]]:
+		ok(AppDimensStrategy.formula(pair[0].repeat(64) + "1" + pair[1].repeat(64)) != null, "64 nested levels of '%s'" % pair[0])
+		ok(AppDimensStrategy.formula(pair[0].repeat(65) + "1" + pair[1].repeat(65)) == null, "65 nested levels of '%s'" % pair[0])
+	near(AppDimensStrategy.formula("base" + " + 1".repeat(300)).resolve(m).scale(10), 310, 1e-9, "300 operators")
+	ok(AppDimensStrategy.formula("base" + " + 1".repeat(301)) == null, "301 operators")
+	near(AppDimensStrategy.formula("2 + 3 * 4 - 6 / 2 > 10 && 1 < 2 || 0 ? -2 ^ 2 : 7").resolve(m).scale(1), -4, 1e-9, "precedence")
+	near(AppDimensStrategy.formula("20 - 8 - 2 * 3 % 4").resolve(m).scale(1), 10, 1e-9, "left to right")
+	ok(AppDimensStrategy.formula("1 < 2 < 3") == null, "comparisons do not chain")
+	var nested := '{"id": "deep", "notes": %s%s}'
+	ok(AppDimensStrategy.load_json(nested % ["[".repeat(63), "]".repeat(63)]), "JSON with 64 levels")
+	ok(not AppDimensStrategy.load_json(nested % ["[".repeat(64), "]".repeat(64)]), "JSON with 65 levels")
 	var hud := AppDimensStrategy.define("hud", {"axis": "min", "reference": {"width": 360}, "clamp": {"max": 1.5}, "fontScale": {"max": 1.2},
 		"rules": [{"name": "tv", "when": {"device": "tv"}, "set": {"multiplier": 0.5}}]})
 	near(hud.resolve(m).scale(10), 15, 1e-9, "define")

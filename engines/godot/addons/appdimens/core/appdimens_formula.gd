@@ -10,7 +10,8 @@ const BASE := 27    # value variables come after the screen names: base, scaled,
 const SCALED := 28
 const FACTOR := 29
 const _VALUE_NAMES: Array[String] = ["base", "scaled", "factor"]
-const _MAX_DEPTH := 64  # nested parentheses, calls, signs, powers and "? :"
+const _MAX_DEPTH := 64       # nested parentheses, calls, signs, powers and "? :"
+const _MAX_OPERATORS := 300  # in one formula: "1 + 1 + 1 …" is a tree as deep as it is long
 
 enum _Op { NUM, VAR, NEG, NOT, COND, OR, AND, EQ, NE, LE, GE, LT, GT, ADD, SUB, MUL, DIV, MOD, POW,
 	MIN, MAX, CLAMP, SQRT, EXP, ABS, LN, LOG10, LOG2, SIGN, FLOOR, CEIL, ROUND, LERP, STEP, SMOOTHSTEP }
@@ -34,6 +35,7 @@ var _root: Array = []          # a node is [operation, operand…]; the operand 
 var _coefficient: Array = []   # E when the formula is "base", "base * E" or "E * base" and E depends on the screen only
 var _i := 0
 var _depth := 0
+var _operators := 0
 var _with_values := true
 
 ## `with_values` false refuses base, scaled and factor, which the expression of a curve cannot read.
@@ -146,56 +148,73 @@ func _eat(token: String) -> bool:
 	return true
 
 func _ternary() -> Array:
-	_depth += 1
-	if _depth > _MAX_DEPTH:
-		return _fail("nested too deeply")
 	var n := _binary(0)
-	if _eat("?"):
-		var yes := _ternary()
-		if not _eat(":"):
-			return _fail("expected ':'")
-		n = [_Op.COND, n, yes, _ternary()]
+	if not _eat("?") or not _enter():
+		return n
+	var yes := _ternary()
+	if not _eat(":"):
+		return _fail("expected ':'")
+	n = [_Op.COND, n, yes, _ternary()]
 	_depth -= 1
 	return n
 
-func _binary(level: int) -> Array:
-	if level == _LEVELS.size():
-		return _unary()
-	var n := _binary(level + 1)
+## Reads the operators of `lowest` and tighter: one call for all of them, not one per level, so nesting needs little stack.
+func _binary(lowest: int) -> Array:
+	var n := _unary()
+	var highest := _LEVELS.size() - 1
 	while true:
 		var op := -1
-		for candidate in _LEVELS[level]:
-			if _eat(candidate[0]):
-				op = candidate[1]
+		var level := lowest
+		while level <= highest:
+			for candidate in _LEVELS[level]:
+				if _eat(candidate[0]):
+					op = candidate[1]
+					break
+			if op >= 0:
 				break
+			level += 1
 		if op < 0:
 			return n
+		_operators += 1
+		if _operators > _MAX_OPERATORS:
+			return _fail("too many operators")
 		n = [op, n, _binary(level + 1)]
-		if level == _COMPARISONS:  # a < b < c is an error
-			return n
+		highest = level - 1 if level == _COMPARISONS else level  # a < b < c is an error
 	return n
 
 func _unary() -> Array:
+	var sign_op := -1
+	if _eat("-"):
+		sign_op = _Op.NEG
+	elif _eat("!"):
+		sign_op = _Op.NOT
+	elif not _eat("+"):
+		var n := _primary()
+		if not _eat("^") or not _enter():  # tighter than the unary minus on its left, right associative
+			return n
+		n = [_Op.POW, n, _unary()]
+		_depth -= 1
+		return n
+	if not _enter():
+		return [_Op.NUM, NAN]
+	var operand := _unary()
+	_depth -= 1
+	return operand if sign_op < 0 else [sign_op, operand]
+
+## One nested level more; false, with the error set, when there are too many.
+func _enter() -> bool:
 	_depth += 1
 	if _depth > _MAX_DEPTH:
-		return _fail("nested too deeply")
-	var n: Array
-	if _eat("-"):
-		n = [_Op.NEG, _unary()]
-	elif _eat("+"):
-		n = _unary()
-	elif _eat("!"):
-		n = [_Op.NOT, _unary()]
-	else:
-		n = _primary()
-		if _eat("^"):  # tighter than the unary minus on its left, right associative
-			n = [_Op.POW, n, _unary()]
-	_depth -= 1
-	return n
+		_fail("nested too deeply")
+		return false
+	return true
 
 func _primary() -> Array:
 	if _eat("("):
+		if not _enter():
+			return [_Op.NUM, NAN]
 		var inner := _ternary()
+		_depth -= 1
 		return inner if _eat(")") else _fail("expected ')'")
 	if _i >= source.length():
 		return _fail("unexpected end")
@@ -219,12 +238,15 @@ func _primary() -> Array:
 
 func _call(name: String) -> Array:
 	var args: Array = []
+	if not _enter():
+		return [_Op.NUM, NAN]
 	if not _eat(")"):
 		args.append(_ternary())
 		while _eat(","):
 			args.append(_ternary())
 		if not _eat(")"):
 			return _fail("expected ')'")
+	_depth -= 1
 	if not _FUNCTIONS.has(name):
 		return _fail("unknown function '%s'" % name)
 	var f: Array = _FUNCTIONS[name]
