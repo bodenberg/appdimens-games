@@ -336,7 +336,7 @@ On-device comparison vs games-2.0.1 & dynamic-3.1.9: [`android/benchlab/`](andro
 
 - **Cross-platform native SDK** (`native/`): Windows, Linux, Steam Deck, Proton/Wine, macOS, iOS, Android, Web, consoles.
 - **Custom strategies in Godot (GDScript)**: `AppDimens.cdp(64, "base * pow(sw / 360, 0.8)")`, `AppDimensStrategy.load_json(…)`: the same document as every other platform.
-- **Conformance:** the C core, the .NET and Unity C# sources and the Godot addon give the expected result in all 15,360 shared cases of the [AppDimens kit](https://github.com/bodenberg/appdimens/tree/main/conformance), checked in CI.
+- **Conformance:** the C core, the .NET and Unity C# sources and the Godot addon give the expected result in all 15,976 shared cases of the [AppDimens kit](https://github.com/bodenberg/appdimens/tree/main/conformance), checked in CI.
 - **Safer remote config:** in custom strategies, formulas and JSON documents nested without end are refused with the normal error (more than 64 levels, or 300 operators in a formula). In .NET and Unity they ended the process.
 - **Engines:** Unity UPM package, Unreal Engine 5 plugin (UMG DPI rule), Godot 4 addon, .NET package (MonoGame/FNA/Stride).
 - **The window is followed for you:** Android `GameScreen.follow(activity)`, C/C++ `appdimens/window.h` (GLFW, SDL 2, SDL 3, raylib)
