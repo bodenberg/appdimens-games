@@ -17,7 +17,7 @@
 - `android/sample/` (example app: strategies, custom, resize, units, text, window, upscaling, surface game) · `android/benchlab/` (vs games-2.0.1 & dynamic-3.1.9)
 
 ## Toolchain (family-aligned)
-AGP 9.5.1 · Kotlin 2.4.21 · compileSdk 37 · minSdk 24 · JVM target 17 · Gradle 9.9.1 (daemon JVM 25)
+AGP 9.5.3 · Kotlin 2.4.21 · compileSdk 37 · minSdk 24 · JVM target 17 · Gradle 9.9.4 (daemon JVM 25)
 
 ## Key invariants
 - Hot path = base × precomputed factor; zero allocation; no locks on reads.

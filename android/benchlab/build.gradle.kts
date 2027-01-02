@@ -5,7 +5,8 @@ plugins {
 
 android {
     namespace = "com.example.benchlab"
-    compileSdk = 37
+    // Compose 2026.12 asks for 37.1. Only the apps of this repository use it; the libraries stay on 37.
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
 
     defaultConfig {
         applicationId = "com.example.benchlab"
