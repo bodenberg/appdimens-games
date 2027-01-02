@@ -8,4 +8,4 @@ and the governor.
 It uses the built-in render pipeline and `OnGUI`, so it needs no other package. In a game with URP or HDRP,
 `AppDimensUpscaling.ApplyToPipeline` sets the render scale and the pipeline does the upscaling.
 
-The CI compiles these files against stubs of the Unity API (`../tests`). It has no Unity licence, so it does not run them.
+The CI compiles these files against stubs of the Unity API (`../tests`).

@@ -7,5 +7,4 @@ accessibility scale, viewports and the safe area, and TSR with presets and the g
 `AppDimensDemoHUD` has the sizes and the upscaling, `AppDimensDemoGameMode` the 3D scene and the field of view. For UMG, the
 project already uses `AppDimensDPIScalingRule`: author the widgets at 1080p.
 
-The CI compiles these files against stubs of the engine (`../tests`) and draws every page on them. It has no Unreal Engine,
-so it does not run the real thing.
+The CI compiles these files against stubs of the engine (`../tests`) and draws every page on them.

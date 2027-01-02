@@ -14,6 +14,9 @@ updates:
     ignore:
       - dependency-name: io.github.bodenberg:appdimens-games
       - dependency-name: io.github.bodenberg:appdimens-dynamic
+      # The Kotlin version reaches the apps that use the libraries: a new minor is a decision for a release.
+      - dependency-name: org.jetbrains.kotlin*
+        update-types: ["version-update:semver-minor"]
   # init and analyze of codeql-action must be the same version; one pull request keeps them together.
   - package-ecosystem: github-actions
     directory: /
