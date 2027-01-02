@@ -72,7 +72,7 @@ suffix are excluded from that adjustment on purpose (stable HUD).
 
 **Goal:** sizes that follow any window change, with one wiring line.
 
-**Step 1 — add dependency** (3.3.0 is not on Maven Central yet, see [Installation](../README.md#-installation))
+**Step 1 — add dependency**
 
 ```kotlin
 dependencies {

@@ -4,8 +4,6 @@
 
 **Kotlin (Android games, engines, Compose):**
 
-> New module: it is not on Maven Central yet and comes with the next release. Until then, see [Installation](../../../README.md#-installation).
-
 ```kotlin
 implementation(platform("io.github.bodenberg:appdimens-games-bom:<version>"))
 implementation("io.github.bodenberg:appdimens-games")
